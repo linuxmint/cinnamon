@@ -29,10 +29,13 @@ class ScreenshotApplication:
 
     def _activate(self):
         args = self.args
-        if args.clipboard:
+        if args.file and not args.interactive:
+            self._run_save_to_file(
+                args.file,
+                copy_to_clipboard=args.clipboard or prefs.get_autosave_to_clipboard(),
+            )
+        elif args.clipboard:
             self._run_clipboard()
-        elif args.file and not args.interactive:
-            self._run_save_to_file(args.file)
         elif args.interactive:
             self._run_window()
         elif prefs.get_autosave_to_file():
