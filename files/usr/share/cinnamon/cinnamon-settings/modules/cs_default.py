@@ -62,8 +62,8 @@ preferred_app_defs["multimedia"] = (
 )
 
 preferred_app_defs["office"] = (
-    ( "application/msword",      "application/msword",       _("Word") ),
-    ( "application/msexcel",     "application/msexcel",      _("Spreadsheet") ),
+    ( "application/vnd.oasis.opendocument.text",        "application/msword",       _("Word") ),
+    ( "application/vnd.oasis.opendocument.spreadsheet", "application/vnd.ms-excel", _("Spreadsheet") ),
     ( "application/pdf",         "application/pdf",          _("PDF") ),
     ( "text/x-python",           "text/x-python",            _("Source Code") ),
 )
@@ -80,7 +80,6 @@ mimetypes["x-scheme-handler/http"] = [
 ]
 
 mimetypes["audio"]=[
-    "audio/3gpp",
     "audio/aac",
     "audio/ac3",
     "audio/flac",
@@ -140,7 +139,6 @@ mimetypes["video"]=[
     "video/x-mng",
     "video/x-mpeg",
     "video/x-mpeg2",
-    "video/x-ms-afs",
     "video/x-ms-asf",
     "video/x-ms-asx",
     "video/x-ms-wm",
@@ -169,6 +167,9 @@ mimetypes["application/msword"] = [
     'application/vnd.oasis.opendocument.text-template', 'application/rtf',
     'application/vnd.stardivision.writer', 'application/vnd.wordperfect',
     'application/vnd.ms-works', 'application/x-abiword',
+    'application/vnd.ms-word.document.macroEnabled.12',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+    'application/vnd.oasis.opendocument.text-flat-xml',
 ]
 
 mimetypes["application/vnd.ms-excel"] = [
@@ -177,6 +178,7 @@ mimetypes["application/vnd.ms-excel"] = [
     'application/vnd.openxmlformats-officedocument.spreadsheetml.template',
     'application/vnd.oasis.opendocument.spreadsheet-template',
     'application/vnd.stardivision.calc',
+    'application/vnd.oasis.opendocument.spreadsheet-flat-xml',
 ]
 
 removable_media_defs = [
