@@ -31,6 +31,9 @@ BACKGROUND_COLLECTION_TYPE_XML = "xml"
 # expose value_nick (see cinnamon a8aca115a). Indexed by CinnamonBg.Mode.
 MODE_NAMES = ("independent", "mirror", "spanned")
 
+# What a collection's <options> may ask for as a picture comes up.
+COLLECTION_PLACEMENTS = ("zoom", "wallpaper", "centered", "scaled", "stretched")
+
 
 def mode_name(mode):
     try:
@@ -86,6 +89,7 @@ class CinnamonSlideshowApplication(Gio.Application):
         self.active = False
         self._last_mode = None
         self._rotating = {}      # stream id -> folder, as of the last setup
+        self._placements = {}    # source -> {uri: placement}, from xml collections
         self._reeval_id = 0
         self._folder_monitors = {}   # directory path -> (Gio.FileMonitor, handler id)
         self._folder_reload_id = 0
@@ -94,6 +98,7 @@ class CinnamonSlideshowApplication(Gio.Application):
         # rotation writes never come back to us as though they were edits.
         self.bg_list.connect("config-changed", self.on_config_changed)
         self.slideshow_settings.connect("changed::random-order", self.on_random_order_changed)
+        self.slideshow_settings.connect("changed::delay", self.on_delay_changed)
 
         if self.slideshow_settings.get_boolean("slideshow-paused"):
             self.slideshow_settings.set_boolean("slideshow-paused", False)
@@ -330,7 +335,13 @@ class CinnamonSlideshowApplication(Gio.Application):
             return
         item.props.picture_uri = uri
 
-        if item.props.picture_options == "none":
+        placement = self._placements.get(item.props.slideshow_source, {}).get(uri)
+        if self.bg_list.props.mode == CinnamonBg.Mode.SPANNED:
+            placement = None
+
+        if placement is not None:
+            item.props.picture_options = placement
+        elif item.props.picture_options == "none":
             item.props.picture_options = "zoom"
 
     def load_settings(self):
@@ -342,14 +353,25 @@ class CinnamonSlideshowApplication(Gio.Application):
         if self.rotation is not None:
             self.rotation.random_order = self.random_order
 
+    def on_delay_changed(self, settings, key):
+        if self.update_id > 0:
+            self.start_timer()
+
     def gather_source_images(self, source):
         stype, path = parse_source(source)
         if stype == BACKGROUND_COLLECTION_TYPE_DIRECTORY:
             return [Gio.file_new_for_path(p).get_uri()
                     for p in list_directory_images(path, decodable_mime_types())]
         if stype == BACKGROUND_COLLECTION_TYPE_XML:
-            return [Gio.file_new_for_path(pic["filename"]).get_uri()
-                    for pic in self.parse_xml_backgrounds_list(path)]
+            uris = []
+            placements = {}
+            for pic in self.parse_xml_backgrounds_list(path):
+                uri = Gio.file_new_for_path(pic["filename"]).get_uri()
+                uris.append(uri)
+                if pic.get("options") in COLLECTION_PLACEMENTS:
+                    placements[uri] = pic["options"]
+            self._placements[source] = placements
+            return uris
         return []
 
     def should_be_active(self):

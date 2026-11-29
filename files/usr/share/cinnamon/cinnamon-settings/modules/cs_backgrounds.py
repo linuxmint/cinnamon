@@ -42,6 +42,9 @@ BACKGROUND_PICTURE_OPTIONS = [
     ("stretched", _("Stretched"))
 ]
 
+# What a collection's <options> may ask for when one of its pictures is chosen.
+COLLECTION_PLACEMENTS = {nick for nick, _label in BACKGROUND_PICTURE_OPTIONS} - {"none"}
+
 BACKGROUND_ICONS_SIZE = 100
 
 BACKGROUND_COLLECTION_TYPE_DIRECTORY = "directory"
@@ -639,10 +642,16 @@ class MonitorPage(Gtk.Box):
             source = self._browsing_source
             self.write_entries(lambda item: setattr(item.props, "slideshow_source", source))
 
-        self.write_entries(lambda item: setattr(item.props, "picture_uri", uri))
+        placement = wallpaper.get("options")
+        if self.spanned() or placement not in COLLECTION_PLACEMENTS:
+            placement = "zoom" if self.item.props.picture_options == "none" else None
 
-        if self.item.props.picture_options == "none":
-            self.write_entries(lambda item: setattr(item.props, "picture_options", "zoom"))
+        def apply(item):
+            item.props.picture_uri = uri
+            if placement is not None:
+                item.props.picture_options = placement
+
+        self.write_entries(apply)
 
     def add_new_folder(self):
         self.module.add_new_folder()

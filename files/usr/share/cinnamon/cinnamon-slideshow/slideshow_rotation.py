@@ -1,7 +1,8 @@
 import os
 import random
-import mimetypes
 import sys
+
+from gi.repository import Gio, GLib
 
 
 def parse_source(source):
@@ -16,6 +17,17 @@ def usable_image(mime, mime_types):
     return mime in mime_types
 
 
+def get_mime_type(filename):
+    # By content, so an image with no extension still counts.
+    try:
+        info = Gio.File.new_for_path(filename).query_info(Gio.FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE,
+                                                          Gio.FileQueryInfoFlags.NONE, None)
+    except GLib.Error:
+        return None
+
+    return Gio.content_type_get_mime_type(info.get_content_type())
+
+
 def list_directory_images(path, mime_types):
     # Sorted absolute paths of the valid image files directly in `path`.
     out = []
@@ -25,7 +37,7 @@ def list_directory_images(path, mime_types):
                 full = os.path.join(path, name)
                 if not os.path.isfile(full):
                     continue
-                if usable_image(mimetypes.guess_type(full)[0], mime_types):
+                if usable_image(get_mime_type(full), mime_types):
                     out.append(full)
     except OSError as e:
         print("slideshow: cannot read image folder '%s': %s" % (path, e),
