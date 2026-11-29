@@ -634,7 +634,10 @@ function start() {
         a11yHandler = new Accessibility.A11yHandler();
 
         // We only warn if software_rendering is not of the user's volition.
-        if (software_rendering && !cinnamon_2d && !live) {
+        // A session with no seat (xrdp, Xvnc, x2go...) has no local video hardware to fix.
+        let seatless = !GLib.getenv("XDG_SEAT");
+
+        if (software_rendering && !cinnamon_2d && !live && !seatless) {
             notifyCinnamon2d();
         }
 
