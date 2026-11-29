@@ -86,7 +86,6 @@ var AutomountManager = class {
             'volume-removed', this._onVolumeRemoved.bind(this),
             'mount-added', this._onMountAdded.bind(this),
             'mount-removed', this._onMountRemoved.bind(this),
-            'drive-connected', this._onDriveConnected.bind(this),
             'drive-disconnected', this._onDriveDisconnected.bind(this),
             'drive-eject-button', this._onDriveEjectButton.bind(this), this);
 
@@ -136,24 +135,9 @@ var AutomountManager = class {
         return GLib.SOURCE_REMOVE;
     }
 
-    _onDriveConnected() {
-        if (!this._loginManager.sessionIsActive)
-            return;
-
-        let player = global.display.get_sound_player();
-        player.play_from_theme('device-added-media',
-                               _("External drive connected"),
-                               null);
-    }
-
     _onDriveDisconnected(monitor, drive) {
         if (!this._loginManager.sessionIsActive)
             return;
-
-        let player = global.display.get_sound_player();
-        player.play_from_theme('device-removed-media',
-                               _("External drive disconnected"),
-                               null);
 
         this._checkUnsafeRemoval(drive);
     }
