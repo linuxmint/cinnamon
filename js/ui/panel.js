@@ -2941,62 +2941,40 @@ var Panel = GObject.registerClass({
     vfunc_allocate(box) {
         this.set_allocation(box);
 
-        const allocWidth = box.x2 - box.x1;
-        const allocHeight = box.y2 - box.y1;
+        const contentBox = this.get_theme_node().get_content_box(box);
+        const allocWidth = contentBox.x2 - contentBox.x1;
+        const allocHeight = contentBox.y2 - contentBox.y1;
+
+        const isVertical = this.panelPosition == PanelLoc.left || this.panelPosition == PanelLoc.right;
+        const isRTL = !isVertical && this.get_direction() === St.TextDirection.RTL;
+        const length = isVertical ? allocHeight : allocWidth;
+        const thickness = isVertical ? allocWidth : allocHeight;
+
+        const [leftBoundary, rightBoundary] = this._calculateBoxes(length, thickness, isVertical);
+
+        const zones = isRTL
+            ? [[leftBoundary, length], [rightBoundary, leftBoundary], [0, rightBoundary]]
+            : [[0, leftBoundary], [leftBoundary, rightBoundary], [rightBoundary, length]];
 
         const childBox = new Clutter.ActorBox();
 
-        if (this.panelPosition == PanelLoc.left || this.panelPosition == PanelLoc.right) {
-            let [leftBoundary, rightBoundary] = this._calculateBoxes(allocHeight, allocWidth, true);
+        [this._leftBox, this._centerBox, this._rightBox].forEach((zone, i) => {
+            const [start, end] = zones[i];
 
-            childBox.x1 = 0;
-            childBox.x2 = allocWidth;
-
-            childBox.y1 = 0;
-            childBox.y2 = leftBoundary;
-            this._leftBox.allocate(childBox);
-
-            childBox.y1 = leftBoundary;
-            childBox.y2 = rightBoundary;
-            this._centerBox.allocate(childBox);
-
-            childBox.y1 = rightBoundary;
-            childBox.y2 = allocHeight;
-            this._rightBox.allocate(childBox);
-        } else {
-            let [leftBoundary, rightBoundary] = this._calculateBoxes(allocWidth, allocHeight, false);
-            const isRTL = this.get_direction() === St.TextDirection.RTL;
-
-            childBox.y1 = 0;
-            childBox.y2 = allocHeight;
-
-            if (isRTL) {
-                childBox.x1 = leftBoundary;
-                childBox.x2 = allocWidth;
+            if (isVertical) {
+                childBox.x1 = contentBox.x1;
+                childBox.x2 = contentBox.x2;
+                childBox.y1 = contentBox.y1 + start;
+                childBox.y2 = contentBox.y1 + end;
             } else {
-                childBox.x1 = 0;
-                childBox.x2 = leftBoundary;
+                childBox.x1 = contentBox.x1 + start;
+                childBox.x2 = contentBox.x1 + end;
+                childBox.y1 = contentBox.y1;
+                childBox.y2 = contentBox.y2;
             }
-            this._leftBox.allocate(childBox);
 
-            if (isRTL) {
-                childBox.x1 = rightBoundary;
-                childBox.x2 = leftBoundary;
-            } else {
-                childBox.x1 = leftBoundary;
-                childBox.x2 = rightBoundary;
-            }
-            this._centerBox.allocate(childBox);
-
-            if (isRTL) {
-                childBox.x1 = 0;
-                childBox.x2 = rightBoundary;
-            } else {
-                childBox.x1 = rightBoundary;
-                childBox.x2 = allocWidth;
-            }
-            this._rightBox.allocate(childBox);
-        }
+            zone.allocate(childBox);
+        });
     }
 
     /**
