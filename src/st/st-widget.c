@@ -1074,7 +1074,10 @@ find_class_name (const gchar *class_list,
   gint len = strlen (class_name);
   const gchar *match;
 
-  if (!class_list)
+  /* An empty class_name is found at every position, so strstr()
+   * never returns NULL and the loop below would run past the end
+   * of class_list. */
+  if (!class_list || class_name[0] == '\0')
     return NULL;
 
   for (match = strstr (class_list, class_name); match; match = strstr (match + 1, class_name))
@@ -1107,6 +1110,9 @@ add_class_name (gchar       **class_list,
 {
   gchar *new_class_list;
 
+  if (class_name[0] == '\0')
+    return FALSE;
+
   if (*class_list)
     {
       if (find_class_name (*class_list, class_name))
@@ -1129,7 +1135,7 @@ remove_class_name (gchar       **class_list,
   const gchar *match, *end;
   gchar *new_class_list;
 
-  if (!*class_list)
+  if (!*class_list || class_name[0] == '\0')
     return FALSE;
 
   if (strcmp (*class_list, class_name) == 0)
