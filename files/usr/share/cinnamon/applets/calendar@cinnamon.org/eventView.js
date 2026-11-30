@@ -983,7 +983,9 @@ class EventRow {
             if (starts_today) {
                 let [countdown_pclass, text] = format_timespan(time_until_start);
                 this.countdown_label.set_text(text);
-                this.countdown_label.add_style_pseudo_class(countdown_pclass);
+                if (countdown_pclass) {
+                    this.countdown_label.add_style_pseudo_class(countdown_pclass);
+                }
                 this.is_current_or_next = !this.event.all_day;
             } else {
                 this.countdown_label.set_text("");
