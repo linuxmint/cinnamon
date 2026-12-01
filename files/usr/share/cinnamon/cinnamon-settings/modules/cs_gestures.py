@@ -537,7 +537,7 @@ class Module:
         if gtype != parts[0]:
             return None
 
-        gesture_directions = {"left": _("Left"), "right": _("Right"),
+        gesture_directions = {"left": C_("gesture direction", "Left"), "right": C_("gesture direction", "Right"),
                               "up": _("Up"), "down": _("Down"),
                               "in": _("In"), "out": _("Out")}
         if gtype in ("swipe", "pinch"):

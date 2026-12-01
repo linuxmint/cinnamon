@@ -271,8 +271,8 @@ class BalanceBar(Slider):
 
         if settingType == "balance":
             title = _("Balance")
-            minLabel = _("Left")
-            maxLabel = _("Right")
+            minLabel = C_("sound balance", "Left")
+            maxLabel = C_("sound balance", "Right")
         elif settingType == "fade":
             title = _("Fade")
             minLabel = _("Rear")
