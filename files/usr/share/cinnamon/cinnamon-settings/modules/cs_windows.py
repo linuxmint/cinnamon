@@ -38,11 +38,11 @@ class Module:
 
             button_options = []
             if Gtk.Widget.get_default_direction() == Gtk.TextDirection.RTL:
-                button_options.append([":minimize,maximize,close", _("Left")])
-                button_options.append(["close,maximize,minimize:", _("Right")])
+                button_options.append([":minimize,maximize,close", C_("window buttons position", "Left")])
+                button_options.append(["close,maximize,minimize:", C_("window buttons position", "Right")])
             else:
-                button_options.append([":minimize,maximize,close", _("Right")])
-                button_options.append(["close,maximize,minimize:", _("Left")])
+                button_options.append([":minimize,maximize,close", C_("window buttons position", "Right")])
+                button_options.append(["close,maximize,minimize:", C_("window buttons position", "Left")])
             button_options.append([":close", _("Gnome")])
             button_options.append(["close:", _("Gnome Left")])
             button_options.append(["close:minimize,maximize", _("Classic Mac")])

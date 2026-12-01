@@ -9,13 +9,11 @@ const Applet = imports.ui.applet;
 const PopupMenu = imports.ui.popupMenu;
 const Meta = imports.gi.Meta;
 
-const N_ = function(e) { return e; };
-
 let ROTATIONS = [
-    [Meta.XrandrRotation.NORMAL, N_("Normal")],
-    [Meta.XrandrRotation.LEFT, N_("Left")],
-    [Meta.XrandrRotation.RIGHT, N_("Right")],
-    [Meta.XrandrRotation.FLIPPED, N_("Upside-down")]
+    [Meta.XrandrRotation.NORMAL, _("Normal")],
+    [Meta.XrandrRotation.LEFT, C_("display rotation", "Left")],
+    [Meta.XrandrRotation.RIGHT, C_("display rotation", "Right")],
+    [Meta.XrandrRotation.FLIPPED, _("Upside-down")]
 ];
 
 class CinnamonXrandrApplet extends Applet.IconApplet {
@@ -67,7 +65,7 @@ class CinnamonXrandrApplet extends Applet.IconApplet {
         for (let i = 0; i < allowed_rotations.length; i++) {
             let [rotval, name] = allowed_rotations[i];
 
-            let item = new PopupMenu.PopupMenuItem(_(name));
+            let item = new PopupMenu.PopupMenuItem(name);
             let [got, current] = this.monitor_manager.get_current_rotation();
 
             if (got &&  current === rotval) {

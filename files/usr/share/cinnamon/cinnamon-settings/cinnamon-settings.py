@@ -3,6 +3,7 @@ from bin import util
 util.strip_syspath_locals()
 
 import argparse
+import builtins
 from functools import cmp_to_key
 import gettext
 import glob
@@ -35,6 +36,8 @@ import config
 
 # i18n
 gettext.install("cinnamon", "/usr/share/locale", names=["ngettext"])
+# Msgids with a context
+builtins.C_ = gettext.translation("cinnamon", "/usr/share/locale", fallback=True).pgettext
 
 # i18n for menu item
 menuName = _("System Settings")
