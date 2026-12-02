@@ -306,12 +306,18 @@ var Overview = GObject.registerClass({
         global.window_group.hide();
         this._group.show();
 
+        // Space to keep clear at the bottom for the minimized window cards.
+        // This has to be known before the workspaces view is built, because
+        // Workspace._init() reads it to size the window previews.
+        this._minimizedCardsReservedHeight =
+            global.settings.get_boolean('hotcorner-window-overview-show-minimized-cards') &&
+            this._getMinimizedWindows().length > 0 ? 80 : 0;
+
         this.workspacesView = new WorkspacesView.WorkspacesView();
         Main.switcherGroup.add_actor(this.workspacesView);
         Main.panelManager.disablePanels();
 
-        if (global.settings.get_boolean('hotcorner-show-minimized-cards')) {
-            this._minimizedCardsReservedHeight = this._getMinimizedWindows().length > 0 ? 80 : 0;
+        if (global.settings.get_boolean('hotcorner-window-overview-show-minimized-cards')) {
             this._minimizedCardsBox = new St.BoxLayout({
                 style_class: 'minimized-cards-box',
                 vertical: false,
@@ -605,7 +611,7 @@ var Overview = GObject.registerClass({
         if (!this._minimizedCardsBox)
             return;
 
-        if (!global.settings.get_boolean('hotcorner-show-minimized-cards')) {
+        if (!global.settings.get_boolean('hotcorner-window-overview-show-minimized-cards')) {
             this._minimizedCardsBox.hide();
             return;
         }
