@@ -54,7 +54,7 @@ class Module:
         self.sidePage = sidePage
 
     def on_show_custom_format_info_button_clicked(self, button):
-        subprocess.Popen(['xdg-open', 'http://www.foragoodstrftime.com/'])
+        subprocess.Popen(['xdg-open', 'https://cinnamon-spices.linuxmint.com/strftime.php'])
 
     def on_module_selected(self):
         if self.loaded:
