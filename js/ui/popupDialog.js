@@ -13,6 +13,20 @@ const Main = imports.ui.main;
 
 var State = BaseDialog.State;
 
+const CenterConstraint = GObject.registerClass(
+class CenterConstraint extends Clutter.Constraint {
+    _init(monitor) {
+        super._init();
+        this._monitor = monitor;
+    }
+
+    vfunc_update_allocation(actor, box) {
+        let [width, height] = box.get_size();
+        box.set_origin(this._monitor.x + (this._monitor.width - width) / 2,
+                       this._monitor.y + (this._monitor.height - height) / 2);
+    }
+});
+
 var PopupDialog = GObject.registerClass(
 class PopupDialog extends BaseDialog.BaseDialog {
 
@@ -43,6 +57,7 @@ class PopupDialog extends BaseDialog.BaseDialog {
         this._dragGrabbed = false;
         this._savedKeyFocus = null;
         this._savedKeyFocusDestroyId = 0;
+        this._centerConstraint = null;
 
         this._initDialogLayout(new Dialog.Dialog(this, params.styleClass));
 
@@ -70,6 +85,7 @@ class PopupDialog extends BaseDialog.BaseDialog {
         }
 
         this._clearSavedKeyFocus();
+        this._stopCentering();
 
         Main.layoutManager.untrackChrome(this);
 
@@ -156,9 +172,20 @@ class PopupDialog extends BaseDialog.BaseDialog {
         this.opacity = 0;
         this.show();
 
-        let x = monitor.x + (monitor.width - this.width) / 2;
-        let y = monitor.y + (monitor.height - this.height) / 2;
-        this.set_position(x, y);
+        this._stopCentering();
+        this._centerConstraint = new CenterConstraint(monitor);
+        this.add_constraint(this._centerConstraint);
+    }
+
+    // Leaves the dialog where it is, for the user to move.
+    _stopCentering() {
+        if (!this._centerConstraint)
+            return;
+
+        let { x1, y1 } = this.allocation;
+        this.remove_constraint(this._centerConstraint);
+        this._centerConstraint = null;
+        this.set_position(x1, y1);
     }
 
     _focusStage() {
@@ -243,6 +270,8 @@ class PopupDialog extends BaseDialog.BaseDialog {
             global.logWarning('PopupDialog: begin_modal failed; drag aborted');
             return;
         }
+
+        this._stopCentering();
 
         let [stageX, stageY] = event.get_coords();
 
