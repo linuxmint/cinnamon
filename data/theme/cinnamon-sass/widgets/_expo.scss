@@ -85,18 +85,3 @@
 #overview { spacing: 12px; }
 
 .overview-empty-placeholder { @extend %large_title; }
-
-// Strip of cards for minimized windows, shown at the bottom of the window overview.
-.minimized-cards-box {
-  spacing: 8px;
-  background-color: rgba(0, 0, 0, 0.35);
-  padding: 6px;
-  border-radius: 8px;
-}
-
-.minimized-card {
-  spacing: 8px;
-  background-color: rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
-  padding: 6px;
-}

@@ -21,6 +21,9 @@ const WorkspacesView = imports.ui.workspacesView;
 var ANIMATION_TIME = 200;
 var BG_SHADE_BRIGHTNESS = -0.4;
 
+// Height of the strip of minimized-window cards at the bottom of the overview.
+const MINIMIZED_CARDS_HEIGHT = 80;
+
 const SHADE_NEUTRAL = 127;
 const SHADE_DIMMED = Math.round(SHADE_NEUTRAL * (1 + BG_SHADE_BRIGHTNESS));
 
@@ -78,8 +81,11 @@ var Overview = GObject.registerClass({
         this._windowSwitchTimestamp = 0;
         this._lastActiveWorkspaceIndex = -1;
         this._lastHoveredWindow = null;
+
         this._chosenMinimizedWindow = null; // minimized window to focus once we have hidden the window overview
-        this._minimizedCardsReservedHeight = 0; // screen space kept for the cards
+        this._minimizedCardsReservedHeight = 0; // screen space kept for the cards. Remains at 0 if no cards
+        this._minimizedCardsBin = null; // full-width strip containing the minimized cards box
+        this._minimizedCardsBox = null; // box holding as many cards as minimized windows, one for each
 
         Main.layoutManager.connect('monitors-changed', this.hide.bind(this));
     }
@@ -311,7 +317,7 @@ var Overview = GObject.registerClass({
         // Workspace._init() reads it to size the window previews.
         this._minimizedCardsReservedHeight =
             global.settings.get_boolean('hotcorner-window-overview-show-minimized-cards') &&
-            this._getMinimizedWindows().length > 0 ? 80 : 0;
+            this._getMinimizedWindows().length > 0 ? MINIMIZED_CARDS_HEIGHT : 0;
 
         this.workspacesView = new WorkspacesView.WorkspacesView();
         Main.switcherGroup.add_actor(this.workspacesView);
@@ -319,12 +325,21 @@ var Overview = GObject.registerClass({
 
         if (global.settings.get_boolean('hotcorner-window-overview-show-minimized-cards')) {
             this._minimizedCardsBox = new St.BoxLayout({
-                style_class: 'minimized-cards-box',
+                style: 'spacing: 8px;',
                 vertical: false,
                 reactive: false,
             });
-            Main.switcherGroup.add_actor(this._minimizedCardsBox);
-            this._minimizedCardsBox.hide();
+
+            this._minimizedCardsBin = new St.Bin({
+                x_align: St.Align.MIDDLE,
+                y_align: St.Align.MIDDLE,
+            });
+            
+            this._minimizedCardsBin.set_position(0, global.screen_height - MINIMIZED_CARDS_HEIGHT);
+            this._minimizedCardsBin.set_size(global.screen_width, MINIMIZED_CARDS_HEIGHT);
+            this._minimizedCardsBin.add_actor(this._minimizedCardsBox);
+            Main.switcherGroup.add_actor(this._minimizedCardsBin);
+            this._minimizedCardsBin.hide();
         }
 
         this._coverPane.raise_top();
@@ -612,7 +627,7 @@ var Overview = GObject.registerClass({
             return;
 
         if (!global.settings.get_boolean('hotcorner-window-overview-show-minimized-cards')) {
-            this._minimizedCardsBox.hide();
+            this._minimizedCardsBin.hide();
             return;
         }
 
@@ -623,8 +638,9 @@ var Overview = GObject.registerClass({
         if (!this._minimizedCardsBox)
             return;
 
-        Main.switcherGroup.remove_actor(this._minimizedCardsBox);
-        this._minimizedCardsBox.destroy();
+        Main.switcherGroup.remove_actor(this._minimizedCardsBin);
+        this._minimizedCardsBin.destroy();
+        this._minimizedCardsBin = null;
         this._minimizedCardsBox = null;
     }
 
@@ -632,7 +648,7 @@ var Overview = GObject.registerClass({
         this._minimizedCardsBox.get_children().forEach(card => card.destroy());
 
         if (minimizedWindows.length === 0) {
-            this._minimizedCardsBox.hide();
+            this._minimizedCardsBin.hide();
             return;
         }
 
@@ -643,8 +659,9 @@ var Overview = GObject.registerClass({
             let metaWindow = win.meta_window;
             let app = tracker.get_window_app(metaWindow);
 
+            // Reuse the window captions style so it will always be implemented by any theme
             let card = new St.BoxLayout({
-                style_class: 'minimized-card',
+                style_class: 'window-caption',
                 vertical: false,
                 reactive: true,
             });
@@ -662,7 +679,6 @@ var Overview = GObject.registerClass({
             label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
             card.add_actor(label);
 
-            // Clicking a card hides the strip right away
             card.connect('button-release-event', () => {
                 this._chosenMinimizedWindow = metaWindow;
                 this.hide();
@@ -672,12 +688,6 @@ var Overview = GObject.registerClass({
             this._minimizedCardsBox.add_actor(card);
         }
 
-        // Place the cards centered in a bottom bar of 80px height
-        let [, natW] = this._minimizedCardsBox.get_preferred_width(-1);
-        let [, natH] = this._minimizedCardsBox.get_preferred_height(-1);
-        this._minimizedCardsBox.set_position(
-            Math.round((global.screen_width - natW) / 2),
-            global.screen_height - 80 + Math.round((80 - natH) / 2));
-        this._minimizedCardsBox.show();
+        this._minimizedCardsBin.show();
     }
 });
