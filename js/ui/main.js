@@ -713,16 +713,18 @@ function notifyCinnamon2d() {
                              icon_type: St.IconType.FULLCOLOR,
                              icon_size: 36 });
     let notification =
-        criticalNotify(_("Check your video drivers"),
-                       _("Your system is currently running without video hardware acceleration.") +
-                       "\n\n" +
-                       _("You may experience poor performance and high CPU usage."),
-                       icon);
+        createSystemNotification(_("Check your video drivers"),
+                                 _("Your system is currently running without video hardware acceleration.") +
+                                 "\n\n" +
+                                 _("You may experience poor performance and high CPU usage."),
+                                 icon, MessageTray.Urgency.CRITICAL);
 
     if (GLib.file_test("/usr/bin/cinnamon-driver-manager", GLib.FileTest.EXISTS)) {
         notification.addButton("driver-manager", _("Launch Driver Manager"));
         notification.connect("action-invoked", this.launchDriverManager);
     }
+
+    notification.source.notify(notification);
 }
 
 function notifyXletStartupError() {
@@ -996,18 +998,25 @@ function notify(msg, details) {
     source.notify(notification);
 }
 
+// The message tray can destroy a notification as soon as it is notified, so
+// anything added to one has to be added before that.
+function createSystemNotification(msg, details, icon, urgency) {
+    let source = new MessageTray.SystemNotificationSource();
+    messageTray.add(source);
+    let notification = new MessageTray.Notification(source, msg, details, { icon: icon });
+    notification.setTransient(false);
+    notification.setUrgency(urgency);
+    return notification;
+}
+
 /**
  * criticalNotify:
  * @msg: A critical message
  * @details: Additional information
  */
 function criticalNotify(msg, details, icon) {
-    let source = new MessageTray.SystemNotificationSource();
-    messageTray.add(source);
-    let notification = new MessageTray.Notification(source, msg, details, { icon: icon });
-    notification.setTransient(false);
-    notification.setUrgency(MessageTray.Urgency.CRITICAL);
-    source.notify(notification);
+    let notification = createSystemNotification(msg, details, icon, MessageTray.Urgency.CRITICAL);
+    notification.source.notify(notification);
     return notification;
 }
 
@@ -1021,12 +1030,8 @@ function launchDriverManager() {
  * @details: Additional information
  */
 function warningNotify(msg, details, icon) {
-    let source = new MessageTray.SystemNotificationSource();
-    messageTray.add(source);
-    let notification = new MessageTray.Notification(source, msg, details, { icon: icon });
-    notification.setTransient(false);
-    notification.setUrgency(MessageTray.Urgency.HIGH);
-    source.notify(notification);
+    let notification = createSystemNotification(msg, details, icon, MessageTray.Urgency.HIGH);
+    notification.source.notify(notification);
 }
 
 /**
