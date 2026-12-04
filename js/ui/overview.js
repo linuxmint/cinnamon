@@ -21,6 +21,11 @@ var ANIMATION_TIME = 200;
 var BG_SHADE_BRIGHTNESS = -0.4;
 
 const SHADE_NEUTRAL = 127;
+
+// A touch drag counts as a throw at this many pages per ms, measured over
+// the last TOUCH_THROW_WINDOW ms before the finger lifts.
+const TOUCH_THROW_VELOCITY = 0.0005;
+const TOUCH_THROW_WINDOW = 150;
 const SHADE_DIMMED = Math.round(SHADE_NEUTRAL * (1 + BG_SHADE_BRIGHTNESS));
 
 function shadeColor(value) {
@@ -100,6 +105,13 @@ var Overview = GObject.registerClass({
         this._dragStartY = this._dragY = stageY;
         this._dragStartValue = this._scrollAdjustment.value;
         this._lastMotionTime = -1; // used to track "stopping" while swipe-scrolling
+
+        // A finger keeps moving until it lifts, which the time since the
+        // last motion can't tell from a throw. Its speed can.
+        let source = event.get_source_device();
+        this._dragFromTouch = source != null &&
+            source.get_device_type() == Clutter.InputDeviceType.TOUCHSCREEN_DEVICE;
+        this._dragHistory = [];
         this._capturedEventId = global.stage.connect('captured-event',
             this._onCapturedEvent.bind(this));
         this.emit('swipe-scroll-begin');
@@ -149,7 +161,10 @@ var Overview = GObject.registerClass({
                 /* Switch to the next page if the scroll amount is more
                    than half the page width or is faster than 25px/s.
                    This number comes from experimental tests. */
-                if (Math.abs(distance) > dt * 25 || passedHalf) {
+                let thrown = this._dragFromTouch
+                    ? this._touchDragThrown(event.get_time())
+                    : Math.abs(distance) > dt * 25;
+                if (thrown || passedHalf) {
                     if (this._dragStartValue + difference >= minValue &&
                         this._dragStartValue + difference <= maxValue)
                         newValue += difference;
@@ -204,6 +219,11 @@ var Overview = GObject.registerClass({
                 this._dragY = stageY;
                 this._lastMotionTime = event.get_time();
 
+                if (this._dragFromTouch) {
+                    let horizontal = this._scrollDirection == SwipeScrollDirection.HORIZONTAL;
+                    this._dragHistory.push([this._lastMotionTime, horizontal ? stageX : stageY]);
+                }
+
                 // See if the user has moved the mouse enough to trigger
                 // a drag
                 if (Math.abs(stageX - this._dragStartX) < threshold &&
@@ -229,6 +249,26 @@ var Overview = GObject.registerClass({
         }
 
         return Clutter.EVENT_PROPAGATE;
+    }
+
+    _touchDragThrown(time) {
+        let recent = this._dragHistory.filter(([t]) => time - t <= TOUCH_THROW_WINDOW);
+        if (recent.length < 2)
+            return false;
+
+        let [startTime, startPos] = recent[0];
+        let [endTime, endPos] = recent[recent.length - 1];
+        if (endTime == startTime)
+            return false;
+
+        let horizontal = this._scrollDirection == SwipeScrollDirection.HORIZONTAL;
+        let primary = Main.layoutManager.primaryMonitor;
+        let pages = (endPos - startPos) / (horizontal ? primary.width : primary.height);
+        let dragged = endPos - (horizontal ? this._dragStartX : this._dragStartY);
+
+        // A finger that turned back before lifting isn't throwing that way.
+        return pages * dragged > 0 &&
+               Math.abs(pages) / (endTime - startTime) >= TOUCH_THROW_VELOCITY;
     }
 
     show() {
