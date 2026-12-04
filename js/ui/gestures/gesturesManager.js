@@ -1,6 +1,6 @@
 // -*- mode: js; js-indent-level: 4; indent-tabs-mode: nil -*-
 
-const { Gio, Meta } = imports.gi;
+const { Clutter, Gio, Meta } = imports.gi;
 const SignalManager = imports.misc.signalManager;
 const Main = imports.ui.main;
 
@@ -99,6 +99,8 @@ var GesturesManager = class {
         this.touchpad_settings = new Gio.Settings({ schema_id: TOUCHPAD_SCHEMA })
         this.current_gesture = null;
         this.live_actions = new Map();
+        this.touch_grab_actor = null;
+        this.touch_grabbed = false;
 
         if (Meta.is_wayland_compositor()) {
             this.gestureSource = new NativeGestureSource();
@@ -185,6 +187,31 @@ var GesturesManager = class {
         actions.cleanup();
     }
 
+    // On X11 the touches of a touchscreen gesture also reach the client under
+    // them. Holding the pointer for the length of the gesture keeps that client
+    // from acting on them.
+    grab_touch_gesture(device) {
+        if (device !== DeviceType.TOUCHSCREEN || Meta.is_wayland_compositor() || this.touch_grabbed) {
+            return;
+        }
+
+        if (this.touch_grab_actor == null) {
+            this.touch_grab_actor = new Clutter.Actor();
+            Main.uiGroup.add_child(this.touch_grab_actor);
+        }
+
+        this.touch_grabbed = Main.tryPushModal(this.touch_grab_actor);
+    }
+
+    release_touch_gesture() {
+        if (!this.touch_grabbed) {
+            return;
+        }
+
+        this.touch_grabbed = false;
+        Main.popModal(this.touch_grab_actor);
+    }
+
     cancel_current_gesture() {
         const gesture = this.current_gesture;
         this.current_gesture = null;
@@ -198,6 +225,8 @@ var GesturesManager = class {
         } catch (e) {
             global.logError(`Failed to cancel gesture: ${e}`);
         }
+
+        this.release_touch_gesture();
     }
 
     gesture_active() {
@@ -340,6 +369,7 @@ var GesturesManager = class {
 
         this.current_gesture = actions.make_action(this.settings, definition_match, device);
         this.current_gesture.begin(direction, percentage, elapsed_time);
+        this.grab_touch_gesture(device);
     }
 
     gesture_update(source, type, direction, percentage, fingers, device, elapsed_time) {
@@ -378,6 +408,9 @@ var GesturesManager = class {
             debug_gesture(`Gesture threshold not met`);
         }
 
+        // Released first: the action's result is applied as if nothing were
+        // grabbed, so windows animate and tiling saves the right position.
+        this.release_touch_gesture();
         this.current_gesture.end(direction, percentage, elapsed_time);
         this.current_gesture = null;
     }
