@@ -239,9 +239,11 @@ class WorkspacesView extends St.Widget {
             let workspace = this._workspaces[w];
             if (this._animating || this._scrolling) {
                 workspace.hideWindowsOverlays();
+                workspace.hideEmptyPlaceholders();
                 workspace.show();
             } else {
                 workspace.showWindowsOverlays();
+                workspace.showEmptyPlaceholders();
                 workspace.visible = (w == active);
             }
         }
@@ -446,6 +448,7 @@ class WorkspacesView extends St.Widget {
 
         for (let i = 0; i < this._workspaces.length; i++) {
             this._workspaces[i].hideWindowsOverlays();
+            this._workspaces[i].hideEmptyPlaceholders();
             this._workspaces[i].visible = Math.abs(i - adj.value) <= 1;
             this._workspaces[i].x += dx;
         }

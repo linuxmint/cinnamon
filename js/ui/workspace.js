@@ -820,6 +820,14 @@ class WorkspaceMonitor extends Clutter.Actor {
         this._windowOverlaysGroup.hide();
     }
 
+    hideEmptyPlaceholder() {
+        this._emptyPlaceHolder.hide();
+    }
+
+    showEmptyPlaceholder() {
+        this._updateEmptyPlaceholder();
+    }
+
     _updateEmptyPlaceholder() {
         let placeholder = this._emptyPlaceHolder;
         if (this._windows.length > 0) {
@@ -1484,6 +1492,14 @@ var Workspace = GObject.registerClass({
 
     hideWindowsOverlays() {
         this._monitors.forEach(monitor =>  monitor.hideWindowsOverlays());
+    }
+
+    showEmptyPlaceholders() {
+        this._monitors.forEach(monitor => monitor.showEmptyPlaceholder());
+    }
+
+    hideEmptyPlaceholders() {
+        this._monitors.forEach(monitor => monitor.hideEmptyPlaceholder());
     }
 
     syncStacking(arg1) {
