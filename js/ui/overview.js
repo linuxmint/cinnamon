@@ -257,6 +257,12 @@ var Overview = GObject.registerClass({
         if (this._buttonPressId > 0)
             this._group.disconnect(this._buttonPressId);
         this._buttonPressId = 0;
+
+        if (this._capturedEventId > 0) {
+            global.stage.disconnect(this._capturedEventId);
+            this._capturedEventId = 0;
+            this.emit('swipe-scroll-end', SwipeScrollResult.CANCEL);
+        }
     }
 
     _animateVisible() {
