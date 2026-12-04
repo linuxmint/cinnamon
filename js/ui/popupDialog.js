@@ -22,8 +22,8 @@ class CenterConstraint extends Clutter.Constraint {
 
     vfunc_update_allocation(actor, box) {
         let [width, height] = box.get_size();
-        box.set_origin(this._monitor.x + (this._monitor.width - width) / 2,
-                       this._monitor.y + (this._monitor.height - height) / 2);
+        box.set_origin(Math.round(this._monitor.x + (this._monitor.width - width) / 2),
+                       Math.round(this._monitor.y + (this._monitor.height - height) / 2));
     }
 });
 
