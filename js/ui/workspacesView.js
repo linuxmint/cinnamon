@@ -341,6 +341,8 @@ class WorkspacesView extends St.Widget {
             // Clear it only now: earlier, this activation would look
             // like one crossed mid-swipe and get skipped.
             this._scrolling = false;
+
+            this._updateVisibility();
         };
 
         if (duration === 0) {
