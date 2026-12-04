@@ -1197,6 +1197,7 @@ st_widget_add_style_class_name (StWidget    *actor,
 {
   g_return_if_fail (ST_IS_WIDGET (actor));
   g_return_if_fail (style_class != NULL);
+  g_return_if_fail (style_class[0] != '\0');
 
   if (add_class_name (&actor->priv->style_class, style_class))
     {
@@ -1219,6 +1220,7 @@ st_widget_remove_style_class_name (StWidget    *actor,
 {
   g_return_if_fail (ST_IS_WIDGET (actor));
   g_return_if_fail (style_class != NULL);
+  g_return_if_fail (style_class[0] != '\0');
 
   if (remove_class_name (&actor->priv->style_class, style_class))
     {
@@ -1259,6 +1261,8 @@ st_widget_has_style_class_name (StWidget    *actor,
                                 const gchar *style_class)
 {
   g_return_val_if_fail (ST_IS_WIDGET (actor), FALSE);
+  g_return_val_if_fail (style_class != NULL, FALSE);
+  g_return_val_if_fail (style_class[0] != '\0', FALSE);
 
   return find_class_name (actor->priv->style_class, style_class) != NULL;
 }
@@ -1299,6 +1303,8 @@ st_widget_has_style_pseudo_class (StWidget    *actor,
                                   const gchar *pseudo_class)
 {
   g_return_val_if_fail (ST_IS_WIDGET (actor), FALSE);
+  g_return_val_if_fail (pseudo_class != NULL, FALSE);
+  g_return_val_if_fail (pseudo_class[0] != '\0', FALSE);
 
   return find_class_name (actor->priv->pseudo_class, pseudo_class) != NULL;
 }
@@ -1362,6 +1368,7 @@ st_widget_add_style_pseudo_class (StWidget    *actor,
 {
   g_return_if_fail (ST_IS_WIDGET (actor));
   g_return_if_fail (pseudo_class != NULL);
+  g_return_if_fail (pseudo_class[0] != '\0');
 
   if (add_class_name (&actor->priv->pseudo_class, pseudo_class))
     {
@@ -1383,6 +1390,7 @@ st_widget_remove_style_pseudo_class (StWidget    *actor,
 {
   g_return_if_fail (ST_IS_WIDGET (actor));
   g_return_if_fail (pseudo_class != NULL);
+  g_return_if_fail (pseudo_class[0] != '\0');
 
   if (remove_class_name (&actor->priv->pseudo_class, pseudo_class))
     {
