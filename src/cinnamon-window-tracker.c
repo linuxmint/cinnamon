@@ -13,6 +13,7 @@
 #include <meta/meta-startup-notification.h>
 
 #include "cinnamon-app-private.h"
+#include "cinnamon-appimage-private.h"
 #include "cinnamon-global-private.h"
 #include "st.h"
 
@@ -545,6 +546,18 @@ get_app_for_window (CinnamonWindowTracker    *tracker,
   result = get_app_for_sandboxed_window (window);
   if (result != NULL)
     return result;
+
+  /* An AppImage is not the application of the same name that may be installed, so it
+   * is never matched to a desktop file. It only joins the other windows of its group.
+   */
+  if (cinnamon_appimage_window_is_appimage (window))
+    {
+      result = get_app_from_window_group (tracker, window);
+      if (result == NULL)
+        result = _cinnamon_app_new_for_window (window);
+
+      return result;
+    }
 
   /* Check if the window has a GApplication ID attached; this is
    * canonical if it does
