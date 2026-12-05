@@ -44,6 +44,11 @@ struct _CinnamonWindowTracker
 
   /* <MetaWindow * window, CinnamonApp *app> */
   GHashTable *window_to_app;
+
+  /* <char *startup_id, char *desktop id>: apps matched through a window's
+   * startup id, for later windows of the same launch (e.g. a main window
+   * mapped after a splash screen already consumed the startup sequence). */
+  GHashTable *startup_id_to_app_id;
 };
 
 G_DEFINE_TYPE (CinnamonWindowTracker, cinnamon_window_tracker, G_TYPE_OBJECT);
@@ -594,9 +599,33 @@ get_app_for_window (CinnamonWindowTracker    *tracker,
           result = meta_startup_sequence_get_app (sequence);
           if (result)
             {
+              const char *app_id = cinnamon_app_get_id (result);
+
+              if (app_id != NULL)
+                {
+                  if (g_hash_table_size (tracker->startup_id_to_app_id) > 64)
+                    g_hash_table_remove_all (tracker->startup_id_to_app_id);
+                  g_hash_table_replace (tracker->startup_id_to_app_id,
+                                        g_strdup (startup_id), g_strdup (app_id));
+                }
               result = g_object_ref (result);
               break;
             }
+        }
+    }
+
+  /* The sequence may be gone by now if an earlier window of the same
+   * launch (e.g. a splash screen) completed it.
+   */
+  if (result == NULL && startup_id != NULL)
+    {
+      const char *app_id = g_hash_table_lookup (tracker->startup_id_to_app_id, startup_id);
+
+      if (app_id != NULL)
+        {
+          result = cinnamon_app_system_lookup_app (cinnamon_app_system_get_default (), app_id);
+          if (result != NULL)
+            g_object_ref (result);
         }
     }
 
@@ -734,6 +763,15 @@ track_window (CinnamonWindowTracker *self,
   app = get_app_for_window (self, window);
   if (!app)
     return;
+
+  if (!cinnamon_app_is_window_backed (app) && meta_window_get_startup_id (window) != NULL)
+    {
+      if (g_hash_table_size (self->startup_id_to_app_id) > 64)
+        g_hash_table_remove_all (self->startup_id_to_app_id);
+      g_hash_table_replace (self->startup_id_to_app_id,
+                            g_strdup (meta_window_get_startup_id (window)),
+                            g_strdup (cinnamon_app_get_id (app)));
+    }
 
   /* At this point we've stored the association from window -> application */
   g_hash_table_insert (self->window_to_app, window, app);
@@ -888,6 +926,8 @@ cinnamon_window_tracker_init (CinnamonWindowTracker *self)
   self->window_to_app = g_hash_table_new_full (g_direct_hash, g_direct_equal,
                                                NULL, (GDestroyNotify) g_object_unref);
 
+  self->startup_id_to_app_id = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+
   g_signal_connect (sn, "changed",
                     G_CALLBACK (on_startup_sequence_changed), self);
 
@@ -901,6 +941,7 @@ cinnamon_window_tracker_finalize (GObject *object)
   CinnamonWindowTracker *self = CINNAMON_WINDOW_TRACKER (object);
 
   g_hash_table_destroy (self->window_to_app);
+  g_hash_table_destroy (self->startup_id_to_app_id);
 
   G_OBJECT_CLASS (cinnamon_window_tracker_parent_class)->finalize(object);
 }
