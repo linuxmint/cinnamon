@@ -833,8 +833,8 @@ class WorkspaceMonitor extends Clutter.Actor {
         if (this._windows.length > 0) {
             placeholder.hide();
         } else {
-            let x = this._monitor.x + (this._monitor.width - placeholder.width) / 2;
-            let y = this._monitor.y + (this._monitor.height - placeholder.height) / 2;
+            let x = this._x + (this._width - placeholder.width) / 2;
+            let y = this._y + (this._height - placeholder.height) / 2;
             placeholder.set_position(x, y);
             placeholder.show();
         }
@@ -1098,7 +1098,11 @@ class WorkspaceMonitor extends Clutter.Actor {
 
     _isOverviewWindow(win) {
         let tracker = Cinnamon.WindowTracker.get_default();
-        return Main.isInteresting(win.get_meta_window());
+        const metaWindow = win.get_meta_window();
+        if (global.settings.get_boolean('hotcorner-window-overview-hide-minimized') && metaWindow.minimized) {
+            return false;
+        }
+        return Main.isInteresting(metaWindow);
     }
 
     // Create a clone of a (non-desktop) window and add it to the window list
@@ -1335,9 +1339,10 @@ var Workspace = GObject.registerClass({
         this._monitors = [];
         this._activeClone = null;
         this.currentMonitorIndex = Main.layoutManager.primaryIndex;
+        const reservedHeight = (Main.overview && Main.overview._minimizedCardsReservedHeight) || 0;
         Main.layoutManager.monitors.forEach((monitor, ix) => {
             let m = new WorkspaceMonitor(metaWorkspace, ix, this);
-            m.setGeometry(monitor.x, monitor.y, monitor.width, monitor.height, monitor.width * .01);
+            m.setGeometry(monitor.x, monitor.y, monitor.width, monitor.height - reservedHeight, monitor.width * .01);
             this._monitors.push(m);
             this.add_child(m);
         });

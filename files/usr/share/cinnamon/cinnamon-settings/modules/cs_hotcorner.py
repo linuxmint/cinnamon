@@ -30,6 +30,14 @@ class Module:
 
             self.settings = Gio.Settings.new('org.cinnamon')
             self.settings.connect('changed::hotcorner-layout', self.on_settings_changed)
+            self.settings.connect(
+                'changed::hotcorner-window-overview-hide-minimized',
+                self.on_minimized_setting_changed
+            )
+            self.settings.connect(
+                'changed::hotcorner-window-overview-show-minimized-cards',
+                self.on_show_minimized_cards_changed
+            )
             oc_list = self.settings.get_strv("hotcorner-layout")
             self.properties = []
             for item in oc_list:
@@ -38,7 +46,7 @@ class Module:
 
             self.corners = []
             for i in range(4):
-                self.corners.append(HotCornerConfiguration(i, self.onConfigChanged))
+                self.corners.append(HotCornerConfiguration(i, self.onConfigChanged, self.settings))
 
             self.cornerDisplay = HotCornerDisplay(halign=Gtk.Align.FILL, hexpand=True)
             self.cornerDisplay.set_size_request(200, 200)
@@ -66,6 +74,16 @@ class Module:
             props = item.rsplit(":", 2) # Don't split the command (1st el.)
             self.properties.append(props)
         self.update()
+
+    def on_minimized_setting_changed(self, settings, key):
+        value = settings.get_boolean(key)
+        for corner in self.corners:
+            corner.set_minimized_checked(value)
+
+    def on_show_minimized_cards_changed(self, settings, key):
+        value = settings.get_boolean(key)
+        for corner in self.corners:
+            corner.set_show_minimized_cards(value)
 
     def update(self):
         for corner in self.corners:
@@ -186,9 +204,10 @@ class HotCornerDisplay(Gtk.DrawingArea):
         return True
 
 class HotCornerConfiguration(Gtk.Box):
-    def __init__(self, index, updateCallback):
+    def __init__(self, index, update_callback, settings):
         Gtk.Box.__init__(self, orientation=Gtk.Orientation.VERTICAL)
-        self.updateCallback = updateCallback
+        self.updateCallback = update_callback
+        self.settings = settings
         self.index = index
         self.timer = None
         self.functionStore = Gtk.ListStore(str, str)
@@ -213,6 +232,22 @@ class HotCornerConfiguration(Gtk.Box):
         self.commandRevealer.add(self.commandEntry)
         self.commandRevealer.set_reveal_child(False)
 
+        self.minimized_revealer = Gtk.Revealer()
+        self.minimized_check = Gtk.CheckButton(
+            label=_("Only show windows that are not minimized")
+        )
+        self.minimized_check.set_margin_bottom(8)
+        self.minimized_revealer.add(self.minimized_check)
+        self.minimized_revealer.set_reveal_child(False)
+
+        self.showMinimizedCardsRevealer = Gtk.Revealer()
+        self.showMinimizedCardsCheck = Gtk.CheckButton(
+            label=_("Show minimized windows as cards at the bottom")
+        )
+        self.showMinimizedCardsCheck.set_margin_bottom(8)
+        self.showMinimizedCardsRevealer.add(self.showMinimizedCardsCheck)
+        self.showMinimizedCardsRevealer.set_reveal_child(False)
+
         self.hoverDelayBox = Gtk.Box(spacing=8)
         hoverDelayLabel = Gtk.Label(_("Activation delay (ms)"))
         self.hoverDelaySpinner = Gtk.SpinButton.new_with_range(0, 1000, 50)
@@ -222,10 +257,20 @@ class HotCornerConfiguration(Gtk.Box):
         self.pack_start(enableBox, False, False, 0)
         self.pack_start(self.functionCombo, False, False, 8)
         self.pack_start(self.commandRevealer, False, False, 0)
+        self.pack_start(self.minimized_revealer, False, False, 0)
+        self.pack_start(self.showMinimizedCardsRevealer, False, False, 0)
         self.pack_start(self.hoverDelayBox, False, False, 0)
 
         self.functionCombo.connect('changed', self.on_widget_changed)
         self.commandEntry.connect('changed', self.on_widget_changed)
+        self.minimized_handler_id = self.minimized_check.connect(
+            'toggled',
+            self.on_minimized_toggled
+        )
+        self.show_minimized_cards_handler_id = self.showMinimizedCardsCheck.connect(
+            'toggled',
+            self.on_show_minimized_cards_toggled
+        )
         self.enableSwitch.connect('notify::active', self.on_widget_changed)
         self.hoverDelaySpinner.connect('value-changed', self.on_widget_changed)
 
@@ -234,11 +279,13 @@ class HotCornerConfiguration(Gtk.Box):
 
     def setValues(self, function, enabled, delay):
         showCommandEntry = False
+        show_minimized_check = False
 
         if function == "expo":
             self.functionCombo.set_active(0)
         elif function == "scale":
             self.functionCombo.set_active(1)
+            show_minimized_check = True
         elif function == "desktop":
             self.functionCombo.set_active(2)
         else:
@@ -248,20 +295,63 @@ class HotCornerConfiguration(Gtk.Box):
                 self.commandEntry.set_text(function)
 
         self.commandRevealer.set_reveal_child(showCommandEntry)
+        self.minimized_revealer.set_reveal_child(show_minimized_check)
+        self.set_minimized_checked(
+            self.settings.get_boolean("hotcorner-window-overview-hide-minimized")
+        )
+        self.set_show_minimized_cards(
+            self.settings.get_boolean("hotcorner-window-overview-show-minimized-cards")
+        )
 
         if self.enableSwitch.get_active() != enabled:
             self.enableSwitch.set_active(enabled)
 
         self.functionCombo.set_sensitive(enabled)
         self.commandEntry.set_sensitive(enabled)
+        self.minimized_check.set_sensitive(enabled)
+        self.showMinimizedCardsCheck.set_sensitive(enabled)
         self.hoverDelayBox.set_sensitive(enabled)
         self.hoverDelaySpinner.set_value(int(delay))
 
+
+    def set_minimized_checked(self, value):
+        if self.minimized_check.get_active() != value:
+            self.minimized_check.handler_block(self.minimized_handler_id)
+            self.minimized_check.set_active(value)
+            self.minimized_check.handler_unblock(self.minimized_handler_id)
+        self.update_show_minimized_cards_revealer()
+
+    def update_show_minimized_cards_revealer(self):
+        iter = self.functionCombo.get_active_iter()
+        is_scale = iter is not None and self.functionStore.get_value(iter, 0) == "scale"
+        self.showMinimizedCardsRevealer.set_reveal_child(
+            is_scale and self.minimized_check.get_active()
+        )
+
+    def set_show_minimized_cards(self, value):
+        if self.showMinimizedCardsCheck.get_active() == value:
+            return
+        self.showMinimizedCardsCheck.handler_block(self.show_minimized_cards_handler_id)
+        self.showMinimizedCardsCheck.set_active(value)
+        self.showMinimizedCardsCheck.handler_unblock(self.show_minimized_cards_handler_id)
+
+    def on_minimized_toggled(self, widget):
+        self.settings.set_boolean(
+            "hotcorner-window-overview-hide-minimized",
+            widget.get_active()
+        )
+
+    def on_show_minimized_cards_toggled(self, widget):
+        self.settings.set_boolean(
+            "hotcorner-window-overview-show-minimized-cards",
+            widget.get_active()
+        )
+
     def on_widget_changed(self, *args):
         def apply(self):
-            iter = self.functionCombo.get_active_iter()
-            if iter is not None:
-                function = self.functionStore.get_value(iter, 0)
+            active = self.functionCombo.get_active_iter()
+            if active is not None:
+                function = self.functionStore.get_value(active, 0)
                 enabled = self.enableSwitch.get_active()
                 delay = str(int(self.hoverDelaySpinner.get_value()))
 
