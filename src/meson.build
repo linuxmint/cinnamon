@@ -45,6 +45,7 @@ cinnamon_headers = [
 cinnamon_private_headers = [
     'cinnamon-app-private.h',
     'cinnamon-app-system-private.h',
+    'cinnamon-appimage-private.h',
     'cinnamon-embedded-window-private.h',
     'cinnamon-global-private.h',
     'cinnamon-wm-private.h',
@@ -54,6 +55,7 @@ cinnamon_sources = [
     'cinnamon-plugin.c',
     'cinnamon-app.c',
     'cinnamon-app-system.c',
+    'cinnamon-appimage.c',
     'cinnamon-doc-system.c',
     'cinnamon-embedded-window.c',
     'cinnamon-generic-container.c',

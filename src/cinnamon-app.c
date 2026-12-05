@@ -2,6 +2,7 @@
 
 #include "config.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include <glib/gi18n-lib.h>
@@ -16,6 +17,7 @@
 #include <meta/meta-workspace-manager.h>
 
 #include "cinnamon-app-private.h"
+#include "cinnamon-appimage-private.h"
 #include "cinnamon-enum-types.h"
 #include "cinnamon-global-private.h"
 #include "cinnamon-util.h"
@@ -74,6 +76,7 @@ struct _CinnamonApp
 
   gboolean hidden_as_duplicate;
   gboolean is_flatpak;
+
 };
 
 G_DEFINE_TYPE (CinnamonApp, cinnamon_app, G_TYPE_OBJECT);
@@ -244,28 +247,33 @@ window_backed_app_get_icon (CinnamonApp *app,
 
   widget = NULL;
 
-  /* Both X11 (_NET_WM_ICON / WM_HINTS) and Wayland (xdg-toplevel-icon)
-   * windows can provide their own pixel-buffer icon via the "icon" property. */
-  {
-    cairo_surface_t *icon = NULL;
+  if (cinnamon_appimage_window_is_appimage (window))
+    {
+      widget = ST_WIDGET (cinnamon_appimage_create_icon (window, size));
+    }
+  else
+    {
+      /* Both X11 (_NET_WM_ICON / WM_HINTS) and Wayland (xdg-toplevel-icon)
+       * windows can provide their own pixel-buffer icon via the "icon" property. */
+      cairo_surface_t *icon = NULL;
 
-    g_object_get (G_OBJECT (window), "icon", &icon, NULL);
+      g_object_get (G_OBJECT (window), "icon", &icon, NULL);
 
-    if (icon != NULL)
-      {
-        StWidget *texture_actor;
+      if (icon != NULL)
+        {
+          StWidget *texture_actor;
 
-        texture_actor =
-          st_texture_cache_bind_cairo_surface_property (st_texture_cache_get_default (),
-                                                        G_OBJECT (window),
-                                                        "icon",
-                                                        scaled_size);
+          texture_actor =
+            st_texture_cache_bind_cairo_surface_property (st_texture_cache_get_default (),
+                                                          G_OBJECT (window),
+                                                          "icon",
+                                                          scaled_size);
 
-        widget = g_object_new (ST_TYPE_BIN,
-                               "child", texture_actor,
-                               NULL);
-      }
-  }
+          widget = g_object_new (ST_TYPE_BIN,
+                                 "child", texture_actor,
+                                 NULL);
+        }
+    }
 
   if (widget == NULL)
     {
@@ -332,10 +340,20 @@ cinnamon_app_create_icon_texture_for_window (CinnamonApp   *app,
 {
   if (for_window != NULL)
     {
-      const gchar *icon_name = meta_window_get_icon_name (for_window);
+      if (cinnamon_appimage_window_is_appimage (for_window))
+        {
+          ClutterActor *appimage_icon = cinnamon_appimage_create_icon (for_window, size);
 
-      if (icon_name != NULL)
-        return get_actor_for_icon_name (app, icon_name, size);
+          if (appimage_icon != NULL)
+            return appimage_icon;
+        }
+      else
+        {
+          const gchar *icon_name = meta_window_get_icon_name (for_window);
+
+          if (icon_name != NULL)
+            return get_actor_for_icon_name (app, icon_name, size);
+        }
     }
 
   return cinnamon_app_create_icon_texture (app, size);
@@ -354,7 +372,16 @@ get_common_name (CinnamonApp *app)
       const char *name = NULL;
 
       if (window)
-        name = meta_window_get_wm_class (window);
+        {
+          if (cinnamon_appimage_window_is_appimage (window))
+            {
+              name = cinnamon_appimage_get_name (window);
+            }
+          else
+            {
+              name = meta_window_get_wm_class (window);
+            }
+        }
       if (!name)
         name = _("Unknown");
       return name;
