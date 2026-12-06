@@ -2287,7 +2287,7 @@ CinnamonNetworkApplet.prototype = {
 
     _notifyConnected: function(activeConnection) {
         let device = activeConnection._primaryDevice;
-        if (!device)
+        if (!device || activeConnection._wasActivated)
             return;
 
         activeConnection._wasActivated = true;
@@ -2346,8 +2346,11 @@ CinnamonNetworkApplet.prototype = {
             this._notifyConnected(activeConnection);
         else if (activeConnection.state == NM.ActiveConnectionState.DEACTIVATED &&
                  activeConnection._section == NMConnectionCategory.VPN &&
-                 activeConnection._primaryDevice)
+                 activeConnection._primaryDevice &&
+                 !activeConnection._deactivationNotified) {
+            activeConnection._deactivationNotified = true;
             this._notifyVpnDeactivated(activeConnection);
+        }
 
         this._updateIcon();
     },
