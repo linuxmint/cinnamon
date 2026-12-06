@@ -1013,6 +1013,9 @@ class GroupedWindowListApplet extends Applet.Applet {
         });
         this.state.removingWindowFromWorkspaces = false;
 
+        // The tracker also emits this when it drops a window.
+        if (!tracker.get_window_app(metaWindow)) return;
+
         this.workspaces.forEach(workspace => {
             if (!workspace) return;
             workspace.windowAdded(workspace.metaWorkspace, metaWindow);
