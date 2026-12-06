@@ -1729,6 +1729,10 @@ class CinnamonMenuApplet extends Applet.TextIconApplet {
                 return false;
             };
 
+            // The context menu is a scroll view of its own. Let it pass scroll events on
+            // to the applications box, so the list can be scrolled with the pointer over it.
+            menu.actor.set_mouse_scrolling(false);
+
             menu.actor.set_style_class_name('appmenu-context-menu');
             menu.connect('open-state-changed', this._contextMenuOpenStateChanged.bind(this));
             this.contextMenu = menu;
