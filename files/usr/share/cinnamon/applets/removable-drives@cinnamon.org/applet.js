@@ -44,7 +44,7 @@ class CinnamonRemovableDrivesApplet extends Applet.IconApplet {
         this.set_applet_icon_symbolic_name("xsi-media-removable");
         this.set_applet_tooltip(_("Removable drives"));
 
-        global.settings.connect('changed::' + PANEL_EDIT_MODE_KEY, Lang.bind(this, this._onPanelEditModeChanged));
+        this._panelEditModeId = global.settings.connect('changed::' + PANEL_EDIT_MODE_KEY, Lang.bind(this, this._onPanelEditModeChanged));
 
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this.menu = new Applet.AppletPopupMenu(this, orientation);
@@ -62,7 +62,7 @@ class CinnamonRemovableDrivesApplet extends Applet.IconApplet {
             Gio.app_info_launch_default_for_uri(homeUri, null);
         });
 
-        Main.placesManager.connect('mounts-updated', Lang.bind(this, this._update));
+        this._mountsUpdatedId = Main.placesManager.connect('mounts-updated', Lang.bind(this, this._update));
         this._onPanelEditModeChanged();
     }
 
@@ -77,6 +77,11 @@ class CinnamonRemovableDrivesApplet extends Applet.IconApplet {
 
     on_applet_clicked(event) {
         this.menu.toggle();
+    }
+
+    on_applet_removed_from_panel() {
+        global.settings.disconnect(this._panelEditModeId);
+        Main.placesManager.disconnect(this._mountsUpdatedId);
     }
 
     _update() {
