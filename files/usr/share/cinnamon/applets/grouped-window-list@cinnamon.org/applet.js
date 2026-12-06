@@ -17,10 +17,7 @@ const Me = imports.ui.extension.getCurrentExtension();
 const {createStore} = Me.imports.state;
 const {AppGroup} = Me.imports.appGroup;
 const {Workspace} = Me.imports.workspace;
-const {
-    RESERVE_KEYS,
-    TitleDisplay
-} = Me.imports.constants;
+const {RESERVE_KEYS} = Me.imports.constants;
 
 class PinnedFavs {
     constructor(params) {
@@ -205,7 +202,7 @@ class GroupedWindowListApplet extends Applet.Applet {
         // applet to avoid passing down the parent class down the constructor chain and creating circular references.
         // In addition to manual event emitting, store.js can emit updates on property changes when set through
         // store.set. Any keys emitted through store.trigger that are not declared here first will throw an error.
-        this.state.connect({
+        this.stateConnectionId = this.state.connect({
             setSettingsValue: (k, v) => this.settings.setValue(k, v),
             getPanel: () => (this.panel ? this.panel : null),
             getPanelHeight: () => this._panelHeight,
@@ -424,6 +421,9 @@ class GroupedWindowListApplet extends Applet.Applet {
                 workspace.destroy();
             }
         });
+        if (this.stateConnectionId) {
+            this.state.disconnect(this.stateConnectionId);
+        }
         this.settings.finalize();
         unref(this, RESERVE_KEYS);
         MessageTray.extensionsHandlingNotifications--;
@@ -441,13 +441,9 @@ class GroupedWindowListApplet extends Applet.Applet {
         return false;
     }
 
-    onWindowMonitorChanged(display, metaWindow, metaWorkspace) {
+    onWindowMonitorChanged(display, metaWindow, monitor) {
         if (this.state.monitorWatchList.length !== this.numberOfMonitors) {
-            const currentWorkspace = this.getCurrentWorkspace();
-            if (currentWorkspace !== null) {
-                currentWorkspace.windowRemoved(metaWorkspace, metaWindow);
-                currentWorkspace.windowAdded(metaWorkspace, metaWindow);
-            }
+            this.reindexWindowInAllWorkspaces(metaWindow);
         }
     }
 
@@ -616,22 +612,8 @@ class GroupedWindowListApplet extends Applet.Applet {
     }
 
     updateTitleDisplay(titleDisplay) {
-        if (titleDisplay === TitleDisplay.None
-            || this.state.lastTitleDisplay === TitleDisplay.None) {
-            this.refreshCurrentWorkspace();
-            this.refreshAllWorkspaces({exceptCurrentOne: true});
-        }
-
-        this.workspaces.forEach( workspace => {
-            workspace.appGroups.forEach( appGroup => {
-                if (titleDisplay === TitleDisplay.Focused) {
-                    appGroup.hideLabel();
-                }
-                appGroup.handleTitleDisplayChange();
-            });
-        });
-
         this.state.set({lastTitleDisplay: titleDisplay});
+        this.refreshAllWorkspaces();
     }
 
     getAppFromWindow(metaWindow) {
@@ -1001,6 +983,10 @@ class GroupedWindowListApplet extends Applet.Applet {
     _onWindowAppChanged(tracker, metaWindow) {
         if (!metaWindow) return;
 
+        this.reindexWindowInAllWorkspaces(metaWindow);
+    }
+
+    reindexWindowInAllWorkspaces(metaWindow) {
         // Remove from every workspace first, then re-add where appropriate.
         // Interleaving the two per-workspace makes each later workspace's
         // removal fan-out delete the entry an earlier iteration just re-added,
@@ -1026,7 +1012,7 @@ class GroupedWindowListApplet extends Applet.Applet {
 
      _onNotificationReceived(mtray, notification) {
         let appId = notification.source.app?.get_id();
-      
+
         if (!appId) {
             return;
         }
