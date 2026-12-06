@@ -186,10 +186,13 @@ var Calendar = class Calendar {
 
         this.actor = new St.Table({ homogeneous: false,
                                     style_class: 'calendar',
-                                    reactive: true });
+                                    reactive: true,
+                                    can_focus: true });
 
         this.actor.connect('scroll-event',
                            Lang.bind(this, this._onScroll));
+        this.actor.connect('key-press-event',
+                           Lang.bind(this, this._onKeyPress));
 
         this._buildHeader ();
     }
@@ -365,6 +368,49 @@ var Calendar = class Calendar {
             this._onNextMonthButtonClicked();
             break;
         }
+    }
+
+    _onKeyPress (actor, event) {
+        let rtl = this.actor.get_text_direction() == Clutter.TextDirection.RTL;
+        let days;
+
+        switch (event.get_key_symbol()) {
+        case Clutter.KEY_Left:
+        case Clutter.KEY_KP_Left:
+            days = rtl ? 1 : -1;
+            break;
+        case Clutter.KEY_Right:
+        case Clutter.KEY_KP_Right:
+            days = rtl ? -1 : 1;
+            break;
+        case Clutter.KEY_Up:
+        case Clutter.KEY_KP_Up:
+            days = -7;
+            break;
+        case Clutter.KEY_Down:
+        case Clutter.KEY_KP_Down:
+            days = 7;
+            break;
+        case Clutter.KEY_Page_Up:
+        case Clutter.KEY_KP_Page_Up:
+            this._onPrevMonthButtonClicked();
+            return Clutter.EVENT_STOP;
+        case Clutter.KEY_Page_Down:
+        case Clutter.KEY_KP_Page_Down:
+            this._onNextMonthButtonClicked();
+            return Clutter.EVENT_STOP;
+        case Clutter.KEY_Home:
+        case Clutter.KEY_KP_Home:
+            this.setDate(new Date(), false);
+            return Clutter.EVENT_STOP;
+        default:
+            return Clutter.EVENT_PROPAGATE;
+        }
+
+        let newDate = new Date(this._selectedDate);
+        newDate.setDate(newDate.getDate() + days);
+        this.setDate(newDate, false);
+        return Clutter.EVENT_STOP;
     }
 
     _applyDateBrowseAction(yearChange, monthChange) {

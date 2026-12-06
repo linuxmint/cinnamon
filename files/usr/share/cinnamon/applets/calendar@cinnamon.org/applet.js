@@ -415,6 +415,8 @@ class CinnamonCalendarApplet extends Applet.Applet {
             if (isOpen) {
                 this._resetCalendar();
                 this.events_manager.select_date(this._calendar.getSelectedDate(), true);
+                // Let the arrow keys move around the calendar
+                this._calendar.actor.grab_key_focus();
             }
         }));
     }
