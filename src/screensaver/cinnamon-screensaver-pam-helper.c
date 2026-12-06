@@ -69,7 +69,6 @@ shutdown (void)
     DEBUG ("cinnamon-screensaver-pam-helper (pid %i): shutting down.\n", getpid ());
 
     g_clear_handle_id (&shutdown_id, g_source_remove);
-    g_clear_object (&stdin_cancellable);
     g_clear_pointer (&password_ptr, g_free);
 
     g_main_loop_quit (ml);
@@ -293,6 +292,10 @@ auth_check_idle (gpointer user_data)
     {
         again = FALSE;
         send_success ();
+    }
+    else if (g_cancellable_is_cancelled (stdin_cancellable))
+    {
+        again = FALSE;
     }
     else
     {
