@@ -105,6 +105,7 @@ xml['org.cinnamon.SettingsDaemon.Power'] =
             <method name='GetDevices'> \
                 <arg name='devices' type='a(sssusduut)' direction='out' /> \
             </method> \
+            <signal name='DevicesChanged'/> \
         </interface> \
     </node>",
     SETTINGS_DAEMON_POWER_NAME,

@@ -239,6 +239,7 @@ class Module:
 
         self.build_battery_page()
         self.csd_power_proxy.connect("g-properties-changed", self.build_battery_page)
+        self.csd_power_proxy.connect("g-signal::DevicesChanged", self.build_battery_page)
 
         proxy = Gio.DBusProxy.new_sync(
             Gio.bus_get_sync(Gio.BusType.SESSION, None),

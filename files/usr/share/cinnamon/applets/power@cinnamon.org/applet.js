@@ -343,6 +343,8 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
 
                 this._proxyPropsId = this._proxy.connect("g-properties-changed",
                     () => this._devicesChanged());
+                this._proxyDevicesId = this._proxy.connectSignal("DevicesChanged",
+                    () => this._devicesChanged());
                 this._deviceAliasesId = global.settings.connect('changed::device-aliases',
                     () => this._on_device_aliases_changed());
                 this.settings.bind("labelinfo", "labelinfo", this._devicesChanged);
@@ -820,6 +822,11 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
         if (this._proxyPropsId) {
             this._proxy.disconnect(this._proxyPropsId);
             this._proxyPropsId = 0;
+        }
+
+        if (this._proxyDevicesId) {
+            this._proxy.disconnectSignal(this._proxyDevicesId);
+            this._proxyDevicesId = 0;
         }
 
         if (this._brightnessPropsId) {
