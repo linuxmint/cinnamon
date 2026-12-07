@@ -32,6 +32,34 @@ const POWER_PROFILES = {
     "performance": _("Performance")
 };
 
+// UPower guesses the kind of peripherals from their input nodes, and a mouse
+// on a shared receiver often comes out as a keyboard, so prefer names for them.
+function getDeviceDescription(device, aliases, systemByKind = false) {
+    let [device_id, vendor, model, device_kind] = device;
+    let isSystem = device_kind == UPDeviceKind.BATTERY || device_kind == UPDeviceKind.UPS;
+
+    let description = PowerUtils.deviceKindToString(device_kind);
+    if ((vendor != "" || model != "") && !(systemByKind && isSystem)) {
+        description = [vendor, model].filter(s => s != "").join(" ");
+    }
+
+    for (let i = 0; i < aliases.length; ++i) {
+        let alias = aliases[i];
+        try {
+            let parts = alias.split(':=');
+            if (parts[0] == device_id) {
+                description = parts[1];
+            }
+        }
+        catch (e) {
+            // ignore malformed aliases
+            global.logError(alias);
+        }
+    }
+
+    return description;
+}
+
 class DeviceItem extends PopupMenu.PopupBaseMenuItem {
     constructor(device, status, aliases) {
         super({ reactive: false });
@@ -41,24 +69,7 @@ class DeviceItem extends PopupMenu.PopupBaseMenuItem {
         this._box = new St.BoxLayout({ style_class: 'popup-device-menu-item' });
         this._vbox = new St.BoxLayout({ style_class: 'popup-device-menu-item', vertical: true });
 
-        let description = PowerUtils.deviceKindToString(device_kind);
-        if (vendor != "" || model != "") {
-            description = "%s %s".format(vendor, model);
-        }
-
-        for (let i = 0; i < aliases.length; ++i) {
-            let alias = aliases[i];
-            try {
-                let parts = alias.split(':=');
-                if (parts[0] == device_id) {
-                    description = parts[1];
-                }
-            }
-            catch (e) {
-                // ignore malformed aliases
-                global.logError(alias);
-            }
-        }
+        let description = getDeviceDescription(device, aliases);
 
         let statusLabel = null;
 
@@ -647,13 +658,15 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
                         if (state == UPDeviceState.UNKNOWN)
                             continue;
 
+                        let description = getDeviceDescription(devices[i], this.aliases, true);
+
                         if (PowerUtils.reportsPreciseLevels(battery_level)) {
                             // Devices that give accurate % charge will return this for battery level.
                             pct_support_count++;
+                            devices_stats.push("%s (%d%%)".format(description, percentage));
+                        } else {
+                            devices_stats.push("%s (%s)".format(description, PowerUtils.deviceLevelToString(battery_level)));
                         }
-
-                        let stats = "%s (%d%%)".format(PowerUtils.deviceKindToString(device_kind), percentage);
-                        devices_stats.push(stats);
                         _devices.push(devices[i]);
 
                         if (this._primaryDeviceId == null || this._primaryDeviceId == device_id) {
