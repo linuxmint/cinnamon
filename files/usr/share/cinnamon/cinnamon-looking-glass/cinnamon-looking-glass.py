@@ -365,7 +365,7 @@ class MelangeApp(Gtk.Application):
 
             self.startup_mode = None
             return
-        self.activate()
+        self.do_activate()
 
     def do_command_line(self, command_line):
         args = command_line.get_arguments()
