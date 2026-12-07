@@ -16,6 +16,11 @@ var TitleDisplay = {
     Title: 3,
     Focused: 4
 };
+var ThumbnailSortOrder = {
+    Opened: 0,
+    LastFocused: 1,
+    Alphabetical: 2
+};
 var FavType = {
     favorites: 0,
     pinnedApps: 1,
