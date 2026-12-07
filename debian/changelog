@@ -1,3 +1,66 @@
+cinnamon (6.8.5) adrien; urgency=medium
+
+  [ Michael Webster ]
+  * st-bin: Prevent st_bin_set_child with already-parented children
+  * keyringPrompt.js: Allow correcting the password after a failed check
+  * screenShield.js: Fix tab-to-focus cycling
+  * gestures: settings cleanup, additional runtime fixes
+  * bug_report.yaml: Add session-type question
+  * touchegg-client: Fix a leak on every gesture signal
+  * toucheggGestureSource.js: Rotate touchscreen swipes to match rotation
+  * gwl: Don't re-add closing windows in showAllWorkspaces mode
+  * gwl: Fix workspace bookkeeping on workspace removal
+  * hotCorner.js: Destroy pointer barriers when a corner is destroyed
+  * gestures: Disable touchscreen gestures in Wayland sessions.
+  * panel.js: Don't run relayout on a removed monitor
+  * cs_gestures.py: Move Settings tab to the end, fix default button
+  * keyboard@cinnamon.org: Calculate required width instead of hardcoding
+  * gwl/theme: Fix thumbnail container corners in default theme
+  * keyboard@cinnamon.org: Don't allow ellipsizing labels
+  * cinnamon-screenshot: Allow --clipboard and --file together
+  * backgrounds: Restart on delay change, other fixes
+  * main.js: Don't show the video driver warning in seatless sessions
+  * cs_default: Fix preferred office apps and some mimetype lists
+  * automountManager.js: Don't play sounds on drive connect/disconnect
+  * panel.js: Allocate zones inside the panel's content box
+  * cinnamon-settings.py: Update icon names for mintsysadm.
+  * cs_screensaver.py: Update the strftime url
+  * popupDialog.js: Keep centered dialogs centered when their size changes
+  * main.js: Add the driver manager button before notifying
+  * gestures: Hold the pointer during touchscreen gestures on X11
+  * overview.js: Drop an unfinished drag when closing
+  * overview.js: Judge a touch drag's throw by its speed
+  * workspacesView.js: Restore visibility after a gesture scroll
+  * overview: Hide the empty placeholders while workspaces slide
+  * st-widget.c: Don't allow adding/removing "" style class
+  * popupDialog.js: Round the position when centering on the monitor
+  * gwl: Don't re-add a window the tracker has dropped
+  * network applet: Don't notify twice for one connection event
+  * screensaver/pam-helper: Exit when cancelled before the PAM prompt
+  * cinnamon-looking-glass: Don't lose the startup id when launched again
+
+  [ Cloudwerks Technology GmbH ]
+  * appswitcher: Destroy the background actor when closing the 3D switchers (#14162)
+
+  [ Michał Fox ]
+  * calendar applet: Don't capitalize the custom tooltip format (#14165)
+  * cs_default: Also set the web browser as default for HTML files (#14138)
+
+  [ Senior Matthew ]
+  * menu@cinnamon.org: Don't show all app buttons after the menu has already closed. (#14161)
+  * st-theme-node: Disconnect from StTheme by handler id. (#14159)
+
+  [ Clement Lefebvre ]
+  * l10n: Update POT
+  * themes: Update thumb for unknown themes
+  * appimage: Use the AppImage's own icon and name
+  * appimage: Use a separate window group
+
+  [ Ivan The Geek ]
+  * network applet: don't list each VPN twice after a VPN switch (#14123)
+
+ -- Clement Lefebvre <root@linuxmint.com>  Mon, 07 Dec 2026 14:48:39 +0000
+
 cinnamon (6.8.4) adrien; urgency=medium
 
   [ Michael Webster ]
