@@ -76,13 +76,13 @@ function format_timespan(timespan) {
         let later = now.add_hours(hours);
 
         if (later.get_hour() > 18) {
-            return ["", _("This evening")];
+            return [null, _("This evening")];
         }
 
-        return ["", _("Starting later today")];
+        return [null, _("Starting later today")];
     }
 
-    return ["", ngettext("In %d hour", "In %d hours", hours).format(hours)];
+    return [null, ngettext("In %d hour", "In %d hours", hours).format(hours)];
 }
 
 
@@ -983,7 +983,7 @@ class EventRow {
             if (starts_today) {
                 let [countdown_pclass, text] = format_timespan(time_until_start);
                 this.countdown_label.set_text(text);
-                this.countdown_label.add_style_pseudo_class(countdown_pclass);
+                this.countdown_label.set_style_pseudo_class(countdown_pclass);
                 this.is_current_or_next = !this.event.all_day;
             } else {
                 this.countdown_label.set_text("");
