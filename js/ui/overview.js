@@ -5,6 +5,7 @@ const Gtk = imports.gi.Gtk;
 const Meta = imports.gi.Meta;
 const St = imports.gi.St;
 const Cinnamon = imports.gi.Cinnamon;
+const Pango = imports.gi.Pango;
 
 const Gio = imports.gi.Gio;
 
@@ -19,6 +20,9 @@ const WorkspacesView = imports.ui.workspacesView;
 // Time for initial animation going into Overview mode
 var ANIMATION_TIME = 200;
 var BG_SHADE_BRIGHTNESS = -0.4;
+
+// Height of the strip of minimized-window cards at the bottom of the overview.
+const MINIMIZED_CARDS_HEIGHT = 80;
 
 const SHADE_NEUTRAL = 127;
 
@@ -82,6 +86,11 @@ var Overview = GObject.registerClass({
         this._windowSwitchTimestamp = 0;
         this._lastActiveWorkspaceIndex = -1;
         this._lastHoveredWindow = null;
+
+        this._chosenMinimizedWindow = null; // minimized window to focus once we have hidden the window overview
+        this._minimizedCardsReservedHeight = 0; // screen space kept for the cards. Remains at 0 if no cards
+        this._minimizedCardsBin = null; // full-width strip containing the minimized cards box
+        this._minimizedCardsBox = null; // box holding as many cards as minimized windows, one for each
 
         Main.layoutManager.connect('monitors-changed', this.hide.bind(this));
     }
@@ -349,9 +358,35 @@ var Overview = GObject.registerClass({
         global.window_group.hide();
         this._group.show();
 
+        // Space to keep clear at the bottom for the minimized window cards.
+        // This has to be known before the workspaces view is built, because
+        // Workspace._init() reads it to size the window previews.
+        this._minimizedCardsReservedHeight =
+            global.settings.get_boolean('hotcorner-window-overview-show-minimized-cards') &&
+            this._getMinimizedWindows().length > 0 ? MINIMIZED_CARDS_HEIGHT : 0;
+
         this.workspacesView = new WorkspacesView.WorkspacesView();
         Main.switcherGroup.add_actor(this.workspacesView);
         Main.panelManager.disablePanels();
+
+        if (global.settings.get_boolean('hotcorner-window-overview-show-minimized-cards')) {
+            this._minimizedCardsBox = new St.BoxLayout({
+                style: 'spacing: 8px;',
+                vertical: false,
+                reactive: false,
+            });
+
+            this._minimizedCardsBin = new St.Bin({
+                x_align: St.Align.MIDDLE,
+                y_align: St.Align.MIDDLE,
+            });
+            
+            this._minimizedCardsBin.set_position(0, global.screen_height - MINIMIZED_CARDS_HEIGHT);
+            this._minimizedCardsBin.set_size(global.screen_width, MINIMIZED_CARDS_HEIGHT);
+            this._minimizedCardsBin.add_actor(this._minimizedCardsBox);
+            Main.switcherGroup.add_actor(this._minimizedCardsBin);
+            this._minimizedCardsBin.hide();
+        }
 
         this._coverPane.raise_top();
         this._coverPane.show();
@@ -471,6 +506,7 @@ var Overview = GObject.registerClass({
 
         // Only pixels moved during the swipe, so undo the rest here.
         this._shown = false;
+        this._destroyMinimizedCards();
         this._disconnectButtonPress();
         Main.panelManager.enablePanels();
 
@@ -488,6 +524,7 @@ var Overview = GObject.registerClass({
             return;
 
         this._shown = false;
+        this._destroyMinimizedCards();
         this._animateNotVisible();
 
         this._syncInputMode();
@@ -583,6 +620,7 @@ var Overview = GObject.registerClass({
 
         this._syncInputMode();
         global.sync_pointer();
+        this._updateMinimizedCards();
     }
 
     _hideDone() {
@@ -611,5 +649,91 @@ var Overview = GObject.registerClass({
 
         this._syncInputMode();
         Main.layoutManager._chrome.updateRegions();
+
+        if (this._chosenMinimizedWindow) {
+            let win = this._chosenMinimizedWindow;
+            this._chosenMinimizedWindow = null;
+            Main.activateWindow(win, global.get_current_time());
+        }
+    }
+
+    _getMinimizedWindows() {
+        let minimizedWindows = [];
+        let allWindows = global.get_window_actors();
+        for (let i = 0; i < allWindows.length; i++) {
+            let metaWindow = allWindows[i].meta_window;
+            if (metaWindow && metaWindow.minimized)
+                minimizedWindows.push(allWindows[i]);
+        }
+        return minimizedWindows;
+    }
+
+    _updateMinimizedCards() {
+        if (!this._minimizedCardsBox)
+            return;
+
+        if (!global.settings.get_boolean('hotcorner-window-overview-show-minimized-cards')) {
+            this._minimizedCardsBin.hide();
+            return;
+        }
+
+        this._updateMinimizedCardsBox(this._getMinimizedWindows());
+    }
+
+    _destroyMinimizedCards() {
+        if (!this._minimizedCardsBox)
+            return;
+
+        Main.switcherGroup.remove_actor(this._minimizedCardsBin);
+        this._minimizedCardsBin.destroy();
+        this._minimizedCardsBin = null;
+        this._minimizedCardsBox = null;
+    }
+
+    _updateMinimizedCardsBox(minimizedWindows) {
+        this._minimizedCardsBox.get_children().forEach(card => card.destroy());
+
+        if (minimizedWindows.length === 0) {
+            this._minimizedCardsBin.hide();
+            return;
+        }
+
+        let tracker = Cinnamon.WindowTracker.get_default();
+
+        for (let i = 0; i < minimizedWindows.length; i++) {
+            let win = minimizedWindows[i];
+            let metaWindow = win.meta_window;
+            let app = tracker.get_window_app(metaWindow);
+
+            // Reuse the window captions style so it will always be implemented by any theme
+            let card = new St.BoxLayout({
+                style_class: 'window-caption',
+                vertical: false,
+                reactive: true,
+            });
+
+            let icon = app ?
+                app.create_icon_texture_for_window(28, metaWindow) :
+                new St.Icon({ icon_name: 'application-default-icon',
+                              icon_type: St.IconType.FULLCOLOR,
+                              icon_size: 28 });
+            icon.y_align = Clutter.ActorAlign.CENTER;
+            card.add_actor(icon);
+
+            let label = new St.Label({ text: app ? app.get_name() : (metaWindow.get_title() || ''),
+                                       y_align: Clutter.ActorAlign.CENTER });
+            label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            card.add_actor(label);
+
+            card.connect('button-release-event', () => {
+                this._chosenMinimizedWindow = metaWindow;
+                this.hide();
+                return Clutter.EVENT_STOP;
+            });
+
+            this._minimizedCardsBox.add_actor(card);
+        }
+
+        this._minimizedCardsBin.show();
     }
 });
