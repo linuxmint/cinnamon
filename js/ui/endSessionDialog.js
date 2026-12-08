@@ -31,6 +31,19 @@ const SessionDialogInterface =
 
 const SessionDialogInfo = Gio.DBusInterfaceInfo.new_for_xml(SessionDialogInterface);
 
+const LoginManagerInterface =
+    "<node> \
+      <interface name='org.freedesktop.login1.Manager'> \
+        <method name='ListInhibitors'> \
+          <arg type='a(ssssuu)' name='inhibitors' direction='out'/> \
+        </method> \
+        <property name='BlockInhibited' type='s' access='read'/> \
+        <property name='BlockWeakInhibited' type='s' access='read'/> \
+      </interface> \
+    </node>";
+
+const LoginManagerInfo = Gio.DBusInterfaceInfo.new_for_xml(LoginManagerInterface);
+
 const DialogMode = {
     REBOOT: 0,
     SHUTDOWN: 1,
@@ -62,6 +75,8 @@ class EndSessionDialog extends PopupDialog.PopupDialog {
         this._currentTime = this._settings.get_int('quit-time-delay');
         this._progressTimerId = 0;
         this._defaultAction = null;
+        this._shutdownBlocked = false;
+        this._delayTimerDisabled = false;
 
         this._messageDialogContent = new Dialog.MessageDialogContent();
         this._messageDialogContent.description = " ";
@@ -72,6 +87,12 @@ class EndSessionDialog extends PopupDialog.PopupDialog {
         });
         this.contentLayout.add_child(this._applicationsSection);
         this._applicationsSection.visible = false;
+
+        this._systemSection = new Dialog.ListSection({
+            title: _("These tasks are preventing restart and shutdown."),
+        });
+        this.contentLayout.add_child(this._systemSection);
+        this._systemSection.visible = false;
 
         this._dialogProxy = new Gio.DBusProxy({
             g_connection: Gio.DBus.session,
@@ -86,7 +107,112 @@ class EndSessionDialog extends PopupDialog.PopupDialog {
         this._proxy_signal_id = this._dialogProxy.connect("g-signal", this._proxySignalReceived.bind(this));
 
         this._capabilities_cancellable = new Gio.Cancellable();
+        this._capabilitiesRequested = false;
+        this._loginProxy = null;
+        this._login_signal_id = 0;
+
+        if (mode == DialogMode.LOGOUT) {
+            this._requestCapabilities();
+            return;
+        }
+
+        // Shutdown and restart can also be blocked by a system service, for instance
+        // during automatic updates. Only logind knows about these inhibitors, so it
+        // is asked before the buttons are added.
+        try {
+            this._loginProxy = new Gio.DBusProxy({
+                g_connection: Gio.DBus.system,
+                g_interface_name: "org.freedesktop.login1.Manager",
+                g_interface_info: LoginManagerInfo,
+                g_name: 'org.freedesktop.login1',
+                g_object_path: '/org/freedesktop/login1',
+                g_flags: Gio.DBusProxyFlags.DO_NOT_AUTO_START
+            });
+
+            this._loginProxy.init(null);
+        } catch (e) {
+            global.logError('Error connecting to logind: ' + e.message);
+            this._loginProxy = null;
+            this._requestCapabilities();
+            return;
+        }
+
+        this._login_signal_id = this._loginProxy.connect("g-properties-changed",
+                                                         this._loginPropertiesChanged.bind(this));
+        this._loginProxy.ListInhibitorsRemote(this._gotSystemInhibitors.bind(this), this._capabilities_cancellable);
+    }
+
+    _requestCapabilities() {
+        this._capabilitiesRequested = true;
         this._dialogProxy.GetCapabilitiesRemote(this._getCapabilities.bind(this), this._capabilities_cancellable);
+    }
+
+    _loginPropertiesChanged(proxy, changed, invalidated) {
+        if ('BlockInhibited' in changed.deep_unpack()) {
+            this._loginProxy.ListInhibitorsRemote(this._gotSystemInhibitors.bind(this),
+                                                  this._capabilities_cancellable);
+        }
+    }
+
+    _gotSystemInhibitors(result, error) {
+        let inhibitors = [];
+
+        if (error) {
+            if (error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.CANCELLED)) {
+                return;
+            }
+
+            global.logError('Error listing system inhibitors: ' + error.message);
+        } else {
+            inhibitors = result[0];
+        }
+
+        const ownUid = new Gio.Credentials().get_unix_user();
+        // logind knows the "block-weak" mode since version 257. Before that it never
+        // enforced an inhibitor against the user who took it.
+        const hasBlockWeak = this._loginProxy.get_cached_property("BlockWeakInhibited") != null;
+        let blocked = false;
+
+        this._systemSection.list.destroy_all_children();
+
+        for (let i = 0; i < inhibitors.length; i++) {
+            const [what, who, why, mode, uid] = inhibitors[i];
+
+            if (!what.split(":").includes("shutdown")) {
+                continue;
+            }
+
+            // A "delay" inhibitor only postpones the shutdown for a few seconds.
+            if (mode != "block" && mode != "block-weak") {
+                continue;
+            }
+
+            if (uid == ownUid) {
+                if (mode == "block-weak" || !hasBlockWeak) {
+                    continue;
+                }
+            }
+
+            let item = new Dialog.ListSectionItem({
+                title: who,
+                description: why,
+            });
+
+            this._systemSection.list.add_child(item);
+            blocked = true;
+        }
+
+        this._systemSection.visible = blocked;
+
+        if (this._capabilitiesRequested && blocked == this._shutdownBlocked) {
+            return;
+        }
+
+        this._shutdownBlocked = blocked;
+
+        if (!this._inhibited) {
+            this._requestCapabilities();
+        }
     }
 
     _proxySignalReceived(proxy, sender, signal, params) {
@@ -125,6 +251,12 @@ class EndSessionDialog extends PopupDialog.PopupDialog {
         var [canSwitchUser, canStop, canRestart, canHybridSleep, canSuspendThenHibernate, canSuspend, canHibernate, canLogout] = result[0];
         var content = null;
         let button;
+
+        // The buttons are added again when a system inhibitor starts or ends.
+        this._removeDelayTimer();
+        this._messageDialogContent.description = " ";
+        this._defaultAction = null;
+        this.clearButtons();
 
         switch(this._mode) {
             case DialogMode.LOGOUT:
@@ -166,14 +298,14 @@ class EndSessionDialog extends PopupDialog.PopupDialog {
                     });
                 }
 
-                if (canRestart) {
+                if (canRestart && !this._shutdownBlocked) {
                     this.addButton({
                         label: _("Restart"),
                         action: this._dialogProxy.RestartRemote.bind(this._dialogProxy),
                     });
                 }
 
-                if (canStop) {
+                if (canStop && !this._shutdownBlocked) {
                     this._defaultAction = this._dialogProxy.ShutdownRemote.bind(this._dialogProxy);
                     button = this.addButton({
                         label: _("Shut Down"),
@@ -189,6 +321,11 @@ class EndSessionDialog extends PopupDialog.PopupDialog {
                 break;
             case DialogMode.REBOOT:
                 this._addCancel();
+
+                if (this._shutdownBlocked) {
+                    this._messageDialogContent.title = _("Restart");
+                    break;
+                }
 
                 if (!canRestart) {
                     global.logError("Restart not available");
@@ -211,7 +348,11 @@ class EndSessionDialog extends PopupDialog.PopupDialog {
                 break;
         }
 
-        if (this._settings.get_boolean("quit-delay-toggle")) {
+        if (this._shutdownBlocked) {
+            // The countdown does not start again once the system inhibitor ends.
+            this._delayTimerDisabled = true;
+            this.dialogLayout.initialKeyFocus.grab_key_focus();
+        } else if (!this._delayTimerDisabled && this._settings.get_boolean("quit-delay-toggle")) {
             this._addDelayTimer();
         }
     }
@@ -319,8 +460,14 @@ class EndSessionDialog extends PopupDialog.PopupDialog {
             this._proxy_signal_id = 0;
         }
 
+        if (this._login_signal_id > 0) {
+            this._loginProxy.disconnect(this._login_signal_id);
+            this._login_signal_id = 0;
+        }
+
         this._removeDelayTimer();
         this._dialogProxy = null;
+        this._loginProxy = null;
 
         super.close();
     }
