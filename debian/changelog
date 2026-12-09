@@ -1,3 +1,12 @@
+cinnamon (6.8.6) adrien; urgency=medium
+
+  [ Michael Webster ]
+  * power applet/settings: Refresh devices on DevicesChanged signal
+  * power applet: Name devices in the tooltip the same way as the menu
+  * calendar applet: Don't add an empty pseudo class to the countdown label
+
+ -- Clement Lefebvre <root@linuxmint.com>  Wed, 09 Dec 2026 14:48:44 +0000
+
 cinnamon (6.8.5) adrien; urgency=medium
 
   [ Michael Webster ]
