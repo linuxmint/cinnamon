@@ -55,11 +55,6 @@ class InhibitAppletIcon {
         return appletIcon;
     }
 
-    toggleNotificationStatus() {
-        this.notificationStatus = !this.notificationStatus;
-        this.setAppletIcon();
-    }
-
     toggleInhibitStatus(status) {
         this.inhibitStatus = status;
         this.setAppletIcon();
@@ -209,7 +204,6 @@ class CinnamonInhibitApplet extends Applet.IconApplet {
         }, this);
         this.notificationsSwitch.connect('toggled', () => {
             this.notif_settings.set_boolean("display-notifications", this.notificationsSwitch.state);
-            this.icon.toggleNotificationStatus();
         });
 
         this.menu.addMenuItem(this.notificationsSwitch);
