@@ -863,34 +863,14 @@ function switchToGreeter() {
 }
 
 function _doSwitchToGreeter() {
-    if (_processIsRunning('gdm')) {
-        // Old GDM
-        try {
-            spawn(['gdmflexiserver', '--startnew', 'Standard']);
-            return GLib.SOURCE_REMOVE;
-        } catch (e) {
-            global.logError('Error calling gdmflexiserver: ' + e.message);
-        }
-    }
+    // LightDM and SDDM set XDG_SEAT_PATH; the Gdm typelib can be installed without GDM running.
+    let seatPath = GLib.getenv('XDG_SEAT_PATH');
 
-    if (_processIsRunning('gdm3')) {
-        // Newer GDM
-        try {
-            spawn(['gdmflexiserver']);
-            return GLib.SOURCE_REMOVE;
-        } catch (e) {
-            global.logError('Error calling gdmflexiserver: ' + e.message);
-        }
-    }
-
-    // Try freedesktop.org standard DBus method (works with most modern display managers)
-    let seat_path = GLib.getenv('XDG_SEAT_PATH');
-    if (seat_path) {
-        try {
-            let bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, null);
-            bus.call_sync(
+    try {
+        if (seatPath) {
+            Gio.DBus.system.call_sync(
                 'org.freedesktop.DisplayManager',
-                seat_path,
+                seatPath,
                 'org.freedesktop.DisplayManager.Seat',
                 'SwitchToGreeter',
                 null,
@@ -899,23 +879,14 @@ function _doSwitchToGreeter() {
                 -1,
                 null
             );
-            return GLib.SOURCE_REMOVE;
-        } catch (e) {
-            global.logError('Error calling SwitchToGreeter: ' + e.message);
+        } else if (!imports.gi.Gdm.goto_login_session_sync(null)) {
+            global.logWarning('switchToGreeter: GDM could not switch to the greeter');
         }
-    }
-
-    global.logWarning('switchToGreeter: No supported display manager method available');
-    return GLib.SOURCE_REMOVE;
-}
-
-function _processIsRunning(name) {
-    try {
-        let [success, stdout] = GLib.spawn_command_line_sync('pidof ' + name);
-        return success && stdout.length > 0;
     } catch (e) {
-        return false;
+        global.logError('switchToGreeter: ' + e.message);
     }
+
+    return GLib.SOURCE_REMOVE;
 }
 
 /**
