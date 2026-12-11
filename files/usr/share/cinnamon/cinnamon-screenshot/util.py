@@ -3,7 +3,7 @@ import sys
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gdk, Gio, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 
 _FILE_MANAGER1_BUS = 'org.freedesktop.FileManager1'
@@ -22,8 +22,18 @@ def format_for_path(path):
     ext = os.path.splitext(path)[1].lower()
     return _PIXBUF_FORMAT_FOR_EXT.get(ext, _PIXBUF_FORMAT_FOR_EXT['.png'])
 
+def flatten_pixbuf(pixbuf, rgba=0xffffffff):
+    width, height = pixbuf.get_width(), pixbuf.get_height()
+    flat = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, width, height)
+    flat.fill(rgba)
+    pixbuf.composite(flat, 0, 0, width, height, 0, 0, 1, 1,
+                     GdkPixbuf.InterpType.NEAREST, 255)
+    return flat
+
 def save_pixbuf(pixbuf, path):
     fmt, options = format_for_path(path)
+    if fmt == 'jpeg' and pixbuf.get_has_alpha():
+        pixbuf = flatten_pixbuf(pixbuf)
     keys = [k for k, _ in options]
     values = [v for _, v in options]
     pixbuf.savev(path, fmt, keys, values)
