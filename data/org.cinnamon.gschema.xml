@@ -281,6 +281,19 @@
       </description>
     </key>
 
+    <key name="hidden-sound-devices" type="as">
+      <default>[]</default>
+      <summary>Sound devices hidden from the sound applet and settings</summary>
+      <description>
+        Each entry identifies a sound device as direction:card:port, where card
+        is the sound server's internal card name (or the stream name for
+        devices without a card), for example
+        output:alsa_card.pci-0000_00_1f.3:hdmi-output-0. Backslashes and colons
+        inside each part are escaped with a backslash. The active device is
+        always shown.
+      </description>
+    </key>
+
     <key name="desktop-layout" type="s">
       <default>""</default>
       <summary>(Deprecated) Layout style</summary>
