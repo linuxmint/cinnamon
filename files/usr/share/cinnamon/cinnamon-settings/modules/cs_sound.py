@@ -523,10 +523,14 @@ class Module:
 
             self.outputId = None
             self.inputId = None
-            # Hiding needs the schema key and a libcvc that exposes card names; without them every device stays visible.
-            self.hidingSupported = self.cinnamon_settings.props.settings_schema.has_key(HIDDEN_SOUND_DEVICES_KEY) \
+            # Hiding needs the schema key and a libcvc that exposes card names;
+            # without them every device stays visible.
+            schema = self.cinnamon_settings.props.settings_schema
+            self.hidingSupported = schema.has_key(HIDDEN_SOUND_DEVICES_KEY) \
                 and hasattr(Cvc.MixerUIDevice, "get_card_pa_name")
-            self.hiddenDevices = set(self.cinnamon_settings.get_strv(HIDDEN_SOUND_DEVICES_KEY)) if self.hidingSupported else set()
+            self.hiddenDevices = set()
+            if self.hidingSupported:
+                self.hiddenDevices = set(self.cinnamon_settings.get_strv(HIDDEN_SOUND_DEVICES_KEY))
             self.showHiddenDevices = {"output": False, "input": False}
             self.devices = {"output": {}, "input": {}}
             self.retainedDevices = {"output": set(), "input": set()}
@@ -553,7 +557,8 @@ class Module:
         outputSection = page.add_section(_("Device"))
         outputSection.add_row(self.outputSelector)
         self.outputShowHiddenSwitch = self.buildShowHiddenSwitch("output")
-        self.outputShowHiddenRevealer = outputSection.add_reveal_row(self.outputShowHiddenSwitch, revealer=SettingsRevealer())
+        self.outputShowHiddenRevealer = outputSection.add_reveal_row(self.outputShowHiddenSwitch,
+                                                                     revealer=SettingsRevealer())
 
         devSettings = page.add_section(_("Device settings"))
 
@@ -595,7 +600,8 @@ class Module:
         inputBox.pack_start(deviceSection, False, False, 0)
         deviceSection.add_row(self.inputSelector)
         self.inputShowHiddenSwitch = self.buildShowHiddenSwitch("input")
-        self.inputShowHiddenRevealer = deviceSection.add_reveal_row(self.inputShowHiddenSwitch, revealer=SettingsRevealer())
+        self.inputShowHiddenRevealer = deviceSection.add_reveal_row(self.inputShowHiddenSwitch,
+                                                                    revealer=SettingsRevealer())
 
         devSettings = SettingsSection(_("Device settings"))
         inputBox.pack_start(devSettings, False, False, 0)
@@ -664,7 +670,8 @@ class Module:
         self.onOverAmplificationChanged()
 
         if self.hidingSupported:
-            self.cinnamon_settings.connect(f"changed::{HIDDEN_SOUND_DEVICES_KEY}", self.onHiddenDevicesChanged)
+            self.cinnamon_settings.connect(f"changed::{HIDDEN_SOUND_DEVICES_KEY}",
+                                           self.onHiddenDevicesChanged)
 
     def onOverAmplificationChanged(self, settings=None, key=None):
         overamplification = self.sound_settings.get_boolean(OVERAMPLIFICATION_KEY)
@@ -719,7 +726,8 @@ class Module:
         pixbuf.saturate_and_pixelate(desaturated, 0.0, False)
         dimmed = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, width, height)
         dimmed.fill(0)
-        desaturated.composite(dimmed, 0, 0, width, height, 0, 0, 1, 1, GdkPixbuf.InterpType.NEAREST, round(HIDDEN_DEVICE_OPACITY * 255))
+        desaturated.composite(dimmed, 0, 0, width, height, 0, 0, 1, 1,
+                              GdkPixbuf.InterpType.NEAREST, round(HIDDEN_DEVICE_OPACITY * 255))
         return dimmed
 
     def isDeviceVisible(self, direction, row):
@@ -743,7 +751,8 @@ class Module:
         if not owner:
             return None
 
-        return ":".join(escape_device_key_part(part) for part in (direction, owner, device.get_port() or ""))
+        parts = (direction, owner, device.get_port() or "")
+        return ":".join(escape_device_key_part(part) for part in parts)
 
     def buildShowHiddenSwitch(self, direction):
         switch = Switch(_("Show hidden devices"))
@@ -755,7 +764,7 @@ class Module:
         self.refreshDeviceVisibility(direction)
 
     def updateShowHiddenSwitchVisibility(self, direction):
-        hasHiddenDevice = any(row[DEVICE_KEY_COLUMN] in self.hiddenDevices for row in self.devices[direction].values())
+        hasHiddenDevice = any(self.isDeviceHidden(row) for row in self.devices[direction].values())
         getattr(self, direction+"ShowHiddenRevealer").set_reveal_child(hasHiddenDevice)
         switch = getattr(self, direction+"ShowHiddenSwitch").content_widget
         if not hasHiddenDevice and switch.get_active():
@@ -773,13 +782,15 @@ class Module:
     def retainPreviousActiveDevice(self, direction, deviceId):
         previousId = getattr(self, direction+"Id")
         row = self.devices[direction].get(previousId)
-        # Keep a hidden device that just stopped being active in place, so the items after it don't shift under the pointer.
+        # Keep a hidden device that just stopped being active in place,
+        # so the items after it don't shift under the pointer.
         if previousId != deviceId and row is not None and self.isDeviceHidden(row):
             self.retainedDevices[direction].add(previousId)
 
     def refreshDeviceVisibility(self, direction):
         store = getattr(self, direction+"DeviceList")
-        visibleRows = [row for row in self.devices[direction].values() if self.isDeviceVisible(direction, row)]
+        visibleRows = [row for row in self.devices[direction].values()
+                       if self.isDeviceVisible(direction, row)]
 
         if [row[3] for row in store] == [row[3] for row in visibleRows]:
             getattr(self, direction+"Selector").queue_draw()
@@ -830,7 +841,7 @@ class Module:
         return True
 
     def onDevicePopupMenu(self, view, direction):
-        hasCursor, path, cell = view.get_cursor()
+        hasCursor, path, _cell = view.get_cursor()
         if not hasCursor:
             return False
 
@@ -838,8 +849,10 @@ class Module:
         if deviceKey is None:
             return False
 
-        hasRect, rect = view.get_cell_rect(path, None)
-        self.prepareDeviceMenu(direction, deviceKey).popup_at_rect(view.get_window(), rect, Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
+        _hasRect, rect = view.get_cell_rect(path, None)
+        menu = self.prepareDeviceMenu(direction, deviceKey)
+        menu.popup_at_rect(view.get_window(), rect,
+                           Gdk.Gravity.SOUTH_WEST, Gdk.Gravity.NORTH_WEST, None)
         return True
 
     def prepareDeviceMenu(self, direction, deviceKey):
@@ -925,7 +938,8 @@ class Module:
             else:
                 icon = iconTheme.load_icon("sound", icon_size, 0)
 
-        row = [device.get_description() + "\n" +  device.get_origin(), "", False, deviceId, icon, self.getDeviceKey(direction, device)]
+        row = [device.get_description() + "\n" +  device.get_origin(), "", False, deviceId, icon,
+               self.getDeviceKey(direction, device)]
         self.devices[direction][deviceId] = row
         if self.isDeviceVisible(direction, row):
             getattr(self, direction+"DeviceList").append(row)
