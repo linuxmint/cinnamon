@@ -132,12 +132,23 @@ class MainWindow(object):
         if proxy:
             proxy.highlightXlet('(ssb)', self.uuid, self.selected_instance["id"], True)
 
-    def load_xlet_data (self):
-        self.xlet_dir = f"/usr/share/cinnamon/{self.type}s/{self.uuid}"
-        if not os.path.exists(self.xlet_dir):
-            self.xlet_dir = f"{home}/.local/share/cinnamon/{self.type}s/{self.uuid}"
+    def find_xlet_dir (self):
+        # Search the same places, in the same order, as findExtensionDirectory() in js/ui/extension.js
+        folder = f"{self.type}s"
+        candidates = []
+        if not GLib.getenv("CINNAMON_TROUBLESHOOT"):
+            candidates.append(os.path.join(GLib.get_user_data_dir(), "cinnamon", folder, self.uuid))
+        candidates += [os.path.join(data_dir, "cinnamon", folder, self.uuid) for data_dir in GLib.get_system_data_dirs()]
 
-        if os.path.exists(f"{self.xlet_dir}/metadata.json"):
+        for candidate in candidates:
+            if os.path.isdir(candidate):
+                return candidate
+        return None
+
+    def load_xlet_data (self):
+        self.xlet_dir = self.find_xlet_dir()
+
+        if self.xlet_dir and os.path.exists(f"{self.xlet_dir}/metadata.json"):
             with open(f"{self.xlet_dir}/metadata.json") as f:
                 raw_data = f.read()
                 self.xlet_meta = json.loads(raw_data)
