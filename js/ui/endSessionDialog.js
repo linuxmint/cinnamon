@@ -7,6 +7,7 @@ const GObject = imports.gi.GObject;
 const St = imports.gi.St;
 
 const Dialog = imports.ui.dialog;
+const Main = imports.ui.main;
 const PopupDialog = imports.ui.popupDialog;
 
 const SessionDialogInterface =
@@ -79,14 +80,29 @@ class EndSessionDialog extends PopupDialog.PopupDialog {
             g_interface_info: SessionDialogInfo,
             g_name: 'org.gnome.SessionManager',
             g_object_path: '/org/gnome/SessionManager',
-            g_flags: Gio.DBusProxyFlags.DO_NOT_AUTO_START
+            g_flags: Gio.DBusProxyFlags.DO_NOT_AUTO_START | Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES
         });
 
-        this._dialogProxy.init(null);
         this._proxy_signal_id = this._dialogProxy.connect("g-signal", this._proxySignalReceived.bind(this));
-
         this._capabilities_cancellable = new Gio.Cancellable();
-        this._dialogProxy.GetCapabilitiesRemote(this._getCapabilities.bind(this), this._capabilities_cancellable);
+
+        this._dialogProxy.init_async(GLib.PRIORITY_DEFAULT, this._capabilities_cancellable,
+            this._onProxyReady.bind(this));
+    }
+
+    _onProxyReady(proxy, result) {
+        try {
+            proxy.init_finish(result);
+        } catch (e) {
+            if (!e.matches(Gio.io_error_quark(), Gio.IOErrorEnum.CANCELLED)) {
+                global.logError('Error connecting to the session manager: ' + e.message);
+                Main.closeEndSessionDialog();
+            }
+
+            return;
+        }
+
+        proxy.GetCapabilitiesRemote(this._getCapabilities.bind(this), this._capabilities_cancellable);
     }
 
     _proxySignalReceived(proxy, sender, signal, params) {
@@ -313,8 +329,9 @@ class EndSessionDialog extends PopupDialog.PopupDialog {
     }
 
     close() {
+        this._capabilities_cancellable.cancel();
+
         if (this._proxy_signal_id > 0) {
-            this._capabilities_cancellable.cancel(); 
             this._dialogProxy.disconnect(this._proxy_signal_id);
             this._proxy_signal_id = 0;
         }
