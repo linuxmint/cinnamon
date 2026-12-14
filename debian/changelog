@@ -1,3 +1,15 @@
+cinnamon (6.8.7) adrien; urgency=medium
+
+  [ Michael Webster ]
+  * util.js: Use Gdm.goto_login_session_sync() instead gdmflexiserver
+  * cinnamon-screenshot: Flatten alpha before saving as JPEG
+  * endSessionDialog: Initialize the session manager proxy asynchronously
+
+  [ Rick Calixte ]
+  * inhibit@cinnamon.org: Fix broken applet sync (#14222)
+
+ -- Clement Lefebvre <root@linuxmint.com>  Mon, 14 Dec 2026 13:51:03 +0000
+
 cinnamon (6.8.6) adrien; urgency=medium
 
   [ Michael Webster ]
