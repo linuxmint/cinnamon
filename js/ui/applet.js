@@ -424,6 +424,11 @@ var Applet = class Applet {
         this.panel.disconnect(this._panelIconSizeChangeId);
         this.on_applet_removed_from_panel(deleteConfig);
 
+        // The context menu and tooltip live outside the applet actor
+        // (uiGroup), so they would stay around forever otherwise.
+        this._applet_context_menu.destroy();
+        this._applet_tooltip.destroy();
+
         Main.AppletManager.callAppletInstancesChanged(this._uuid, this);
     }
 
