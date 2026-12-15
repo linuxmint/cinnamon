@@ -230,9 +230,14 @@
     "description": "Enable vertical thumbnails"
   },
   "sort-thumbnails": {
-    "type": "checkbox",
-    "default": false,
-    "description": "Sort thumbnails according to the last focused windows"
+    "type": "combobox",
+    "default": 0,
+    "description": "Window order",
+    "options": {
+      "Order of opening": 0,
+      "Last focused first": 1,
+      "Alphabetical by title": 2
+    }
   },
   "highlight-last-focused-thumbnail": {
     "type": "checkbox",
