@@ -508,10 +508,10 @@ class CinnamonWorkspaceSwitcher extends Applet.Applet {
         this.signals.connect(Main.layoutManager, 'monitors-changed', this.onWorkspacesUpdated, this);
 
         this.queueCreateButtons();
-        global.workspace_manager.connect('notify::n-workspaces', () => { this.onWorkspacesUpdated() });
-        global.workspace_manager.connect('workspaces-reordered', () => { this.onWorkspacesUpdated() });
-        global.window_manager.connect('switch-workspace', this._onWorkspaceChanged.bind(this));
-        global.settings.connect('changed::panel-edit-mode', Lang.bind(this, this.on_panel_edit_mode_changed));
+        this.signals.connect(global.workspace_manager, 'notify::n-workspaces', this.onWorkspacesUpdated, this);
+        this.signals.connect(global.workspace_manager, 'workspaces-reordered', this.onWorkspacesUpdated, this);
+        this.signals.connect(global.window_manager, 'switch-workspace', this._onWorkspaceChanged, this);
+        this.signals.connect(global.settings, 'changed::panel-edit-mode', this.on_panel_edit_mode_changed, this);
 
         let expoMenuItem = new PopupMenu.PopupIconMenuItem(_("Manage workspaces (Expo)"), "xsi-view-grid-symbolic", St.IconType.SYMBOLIC);
         expoMenuItem.connect('activate', Lang.bind(this, function() {
