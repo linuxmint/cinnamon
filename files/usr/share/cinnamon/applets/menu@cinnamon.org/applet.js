@@ -1826,6 +1826,21 @@ class CinnamonMenuApplet extends Applet.TextIconApplet {
         let keyCode = event.get_key_code();
         let modifierState = Cinnamon.get_event_state(event);
 
+        // A Super shortcut that isn't allowed while a menu is open (Super+Shift+C
+        // for the terminal, for example) would otherwise type its letter into the
+        // search entry. Close the menu and run the shortcut once it's closed.
+        if (modifierState & Clutter.ModifierType.MOD4_MASK) {
+            let action = global.display.get_keybinding_action(keyCode, modifierState);
+            if (action > 0) {
+                this.menu.close(false);
+                GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                    Main.keybindingManager.invoke_keybinding_action_by_id(action);
+                    return GLib.SOURCE_REMOVE;
+                });
+                return Clutter.EVENT_STOP;
+            }
+        }
+
         /* Accounts for mirrored RTL layout.
            Switches between left/right key presses */
         if(St.Widget.get_default_direction() === St.TextDirection.RTL) {
