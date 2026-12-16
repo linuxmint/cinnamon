@@ -5,7 +5,7 @@ import pageutils
 
 class ModulePage(pageutils.BaseListView):
     def __init__(self, parent):
-        store = Gtk.ListStore(int, str, str, str)
+        store = Gtk.ListStore(int, str, str, str, str)
         pageutils.BaseListView.__init__(self, store)
         self.parent = parent
         self.selected_path = None
@@ -15,6 +15,7 @@ class ModulePage(pageutils.BaseListView):
         self.create_text_column(1, "Title")
         self.create_text_column(2, "WMClass")
         self.create_text_column(3, "Application")
+        self.create_text_column(4, "Type")
 
         self.parent.lg_proxy.connect("signal::window-list-update", self.get_updates)
         self.parent.lg_proxy.connect("status-changed", self.on_status_change)
@@ -96,6 +97,7 @@ class ModulePage(pageutils.BaseListView):
                     self.store.append([int(item["id"]),
                                        item["title"],
                                        item["wmclass"],
-                                       item["app"]])
+                                       item["app"],
+                                       item.get("type", "")])
             except Exception as exc:
                 print(exc)

@@ -177,6 +177,13 @@ class WindowList {
         });
     }
 
+    _getWindowType(metaWindow) {
+        if (metaWindow.get_client_type() === Meta.WindowClientType.WAYLAND)
+            return 'Wayland';
+
+        return Meta.is_wayland_compositor() ? 'XWayland' : 'X11';
+    }
+
     _updateWindowList() {
         let windows = global.get_window_actors();
         let tracker = Cinnamon.WindowTracker.get_default();
@@ -203,6 +210,7 @@ class WindowList {
                 id: metaWindow._lgId.toString(),
                 title: metaWindow.title + '',
                 wmclass: metaWindow.get_wm_class() + '',
+                type: this._getWindowType(metaWindow),
                 app: '' };
 
             let app = tracker.get_window_app(metaWindow);
@@ -504,7 +512,7 @@ const lgIFace =
             </method> \
             <method name="GetLatestWindowList"> \
                 <arg type="b" direction="out" name="success"/> \
-                <arg type="aa{ss}" direction="out" name="array of dictionary containing keys: id, title, wmclass, app"/> \
+                <arg type="aa{ss}" direction="out" name="array of dictionary containing keys: id, title, wmclass, type, app"/> \
             </method> \
             <method name="StartInspector"> \
             </method> \
