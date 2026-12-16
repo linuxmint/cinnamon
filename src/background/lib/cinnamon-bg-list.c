@@ -64,6 +64,7 @@ enum {
 static guint sigs[N_SIGS];
 
 static CinnamonBgItem *find_item (GPtrArray *items, const char *connector);
+static CinnamonBgItem *find_representative (GPtrArray *entries, GPtrArray *monitors);
 static void derive_independent (CinnamonBgList *self, GPtrArray *monitors,
                                 GPtrArray *old, GPtrArray *out,
                                 CinnamonBgChange *changed, gboolean *set_moved);
@@ -284,17 +285,51 @@ cinnamon_bg_list_set_single_uri (const char *uri)
     g_settings_apply (settings);
 }
 
+/* The two halves of matching a monitor to a stored entry. Every monitor gets
+   its turn by connector before any is tried by index: interleaving them lets a
+   renamed connector's index match take an entry that a monitor still present
+   owns by name, leaving two monitors sharing one entry. */
 static CinnamonBgItem *
-entry_for_connector (GPtrArray *entries, const char *connector)
+claim_by_connector (GPtrArray *entries, gboolean *claimed, const char *connector)
 {
     for (guint i = 0; i < entries->len; i++) {
         CinnamonBgItem *it = g_ptr_array_index (entries, i);
 
-        if (g_strcmp0 (it->connector, connector) == 0)
+        if (g_strcmp0 (it->connector, connector) == 0) {
+            claimed[i] = TRUE;
             return it;
+        }
     }
 
     return NULL;
+}
+
+static CinnamonBgItem *
+claim_by_index (GPtrArray *entries, gboolean *claimed, int index)
+{
+    if (index < 0)
+        return NULL;
+
+    for (guint i = 0; i < entries->len; i++) {
+        CinnamonBgItem *it = g_ptr_array_index (entries, i);
+
+        if (claimed[i] || it->index != index)
+            continue;
+
+        claimed[i] = TRUE;
+        return it;
+    }
+
+    return NULL;
+}
+
+static void
+overlay_picture (CinnamonBgItem *entry, CinnamonBgItem *item)
+{
+    g_object_set (entry,
+                  "picture-uri", item->picture_uri,
+                  "picture-options", item->picture_options,
+                  NULL);
 }
 
 /**
@@ -305,8 +340,14 @@ entry_for_connector (GPtrArray *entries, const char *connector)
  * stored entry exactly as it was.
  *
  * For a rotating wallpaper advancing, which moves a picture and nothing else.
+ * Each item's picture goes to the stored entry that item is showing, found the
+ * way the model was derived: by connector, then by logical index, so an entry
+ * saved under another session's connector name still rotates. When no item
+ * matches an entry, the representative entry every monitor is showing takes
+ * the first item's picture.
+ *
  * Unlike cinnamon_bg_list_save(), this never changes which entries exist: one
- * the model cannot represent - a monitor that is not currently connected, or one
+ * that no item is showing - a monitor that is not currently connected, or one
  * the mode does not present - is written back untouched, and one the model has
  * but the key does not is not added. Reshaping the key is what a deliberate edit
  * does, and a rotation is not one.
@@ -324,28 +365,53 @@ cinnamon_bg_list_save_pictures (CinnamonBgList *self)
     }
 
     /* Overlay onto the stored entries rather than serialising the model, so which
-       entries exist is left alone and only the pictures in them move. A monitor
-       that arrived since the last save has no entry to update, so its rotation
-       does not persist - it still shows an inherited wallpaper, and the first
-       edit in the settings panel writes it properly. */
+       entries exist is left alone and only the pictures in them move. An item
+       goes back to the entry it was derived from, which a renamed connector
+       reaches by index. A monitor that arrived since the last save has no entry
+       to update, so its rotation does not persist - it still shows an inherited
+       wallpaper, and the first edit in the settings panel writes it properly. */
     GPtrArray *merged = g_ptr_array_new_with_free_func (g_object_unref);
 
     for (guint i = 0; i < self->stored->len; i++)
         g_ptr_array_add (merged,
                          cinnamon_bg_item_copy (g_ptr_array_index (self->stored, i)));
 
-    for (guint i = 0; i < self->items->len; i++) {
-        CinnamonBgItem *item = g_ptr_array_index (self->items, i);
-        CinnamonBgItem *target = entry_for_connector (merged, item->connector);
+    guint n = self->items->len;
+    CinnamonBgItem **targets = g_new0 (CinnamonBgItem *, n);
+    gboolean *claimed = g_new0 (gboolean, merged->len ? merged->len : 1);
+    gboolean any = FALSE;
 
-        if (target == NULL)
+    for (guint i = 0; i < n; i++) {
+        CinnamonBgItem *item = g_ptr_array_index (self->items, i);
+
+        targets[i] = claim_by_connector (merged, claimed, item->connector);
+    }
+
+    for (guint i = 0; i < n; i++) {
+        CinnamonBgItem *item = g_ptr_array_index (self->items, i);
+
+        if (targets[i] == NULL)
+            targets[i] = claim_by_index (merged, claimed, item->index);
+
+        if (targets[i] == NULL)
             continue;
 
-        g_object_set (target,
-                      "picture-uri", item->picture_uri,
-                      "picture-options", item->picture_options,
-                      NULL);
+        any = TRUE;
+        overlay_picture (targets[i], item);
     }
+
+    /* Nothing matched, so every monitor is showing the representative entry.
+       Rotate that one rather than leave the wallpaper standing still. */
+    if (!any) {
+        CinnamonBgItem *target =
+            find_representative (merged, cinnamon_bg_list_get_monitor_infos (self));
+
+        if (target != NULL)
+            overlay_picture (target, g_ptr_array_index (self->items, 0));
+    }
+
+    g_free (targets);
+    g_free (claimed);
 
     if (self->changed_id)
         g_signal_handler_block (self->settings, self->changed_id);
@@ -477,10 +543,10 @@ take_existing (GPtrArray *old, const char *connector)
    NULL only when nothing is stored at all. That last step lands on the leftmost
    monitor: save() writes the model, which is ordered left-to-right. */
 static CinnamonBgItem *
-find_representative (CinnamonBgList *self, GPtrArray *monitors)
+find_representative (GPtrArray *entries, GPtrArray *monitors)
 {
-    for (guint i = 0; i < self->stored->len; i++) {
-        CinnamonBgItem *it = g_ptr_array_index (self->stored, i);
+    for (guint i = 0; i < entries->len; i++) {
+        CinnamonBgItem *it = g_ptr_array_index (entries, i);
 
         if (it->connector == NULL || it->connector[0] == '\0')
             return it;
@@ -500,14 +566,14 @@ find_representative (CinnamonBgList *self, GPtrArray *monitors)
     }
 
     if (wanted != NULL) {
-        CinnamonBgItem *it = find_item (self->stored, wanted->connector);
+        CinnamonBgItem *it = find_item (entries, wanted->connector);
 
         if (it != NULL)
             return it;
 
         if (wanted->index >= 0) {
-            for (guint i = 0; i < self->stored->len; i++) {
-                it = g_ptr_array_index (self->stored, i);
+            for (guint i = 0; i < entries->len; i++) {
+                it = g_ptr_array_index (entries, i);
 
                 if (it->index == wanted->index)
                     return it;
@@ -515,8 +581,8 @@ find_representative (CinnamonBgList *self, GPtrArray *monitors)
         }
     }
 
-    if (self->stored->len > 0)
-        return g_ptr_array_index (self->stored, 0);
+    if (entries->len > 0)
+        return g_ptr_array_index (entries, 0);
 
     return NULL;
 }
@@ -545,7 +611,7 @@ rebuild_against (CinnamonBgList *self, GPtrArray *monitors, gboolean mode_moved)
             set_moved = TRUE;
         }
 
-        CinnamonBgItem *rep = find_representative (self, monitors);
+        CinnamonBgItem *rep = find_representative (self->stored, monitors);
 
         if (rep != NULL)
             changed |= cinnamon_bg_item_seed_from (item, rep);
@@ -589,44 +655,22 @@ derive_independent (CinnamonBgList   *self,
     gboolean *claimed = g_new0 (gboolean, stored ? stored : 1);
     gboolean any = FALSE;
 
-    /* Pass 1 runs to completion before pass 2 starts. Interleaving them lets a
-       renamed connector's index match take an entry that a monitor still
-       present owns by name, leaving two monitors sharing one entry. */
     for (guint i = 0; i < n; i++) {
         const CinnamonBgMonitorInfo *info = g_ptr_array_index (monitors, i);
 
         if (info->connector == NULL || info->connector[0] == '\0')
             continue;
 
-        for (guint j = 0; j < stored; j++) {
-            CinnamonBgItem *it = g_ptr_array_index (self->stored, j);
-
-            if (g_strcmp0 (it->connector, info->connector) == 0) {
-                matched[i] = it;
-                claimed[j] = TRUE;
-                any = TRUE;
-                break;
-            }
-        }
+        matched[i] = claim_by_connector (self->stored, claimed, info->connector);
     }
 
     for (guint i = 0; i < n; i++) {
         const CinnamonBgMonitorInfo *info = g_ptr_array_index (monitors, i);
 
-        if (matched[i] || info->index < 0)
-            continue;
+        if (matched[i] == NULL)
+            matched[i] = claim_by_index (self->stored, claimed, info->index);
 
-        for (guint j = 0; j < stored; j++) {
-            CinnamonBgItem *it = g_ptr_array_index (self->stored, j);
-
-            if (claimed[j] || it->index != info->index)
-                continue;
-
-            matched[i] = it;
-            claimed[j] = TRUE;
-            any = TRUE;
-            break;
-        }
+        any = any || matched[i] != NULL;
     }
 
     CinnamonBgItem **resolved = g_new0 (CinnamonBgItem *, n);
@@ -649,7 +693,7 @@ derive_independent (CinnamonBgList   *self,
                 resolved[i] = next;
         }
     } else {
-        CinnamonBgItem *rep = find_representative (self, monitors);
+        CinnamonBgItem *rep = find_representative (self->stored, monitors);
 
         for (guint i = 0; i < n; i++)
             resolved[i] = rep;
