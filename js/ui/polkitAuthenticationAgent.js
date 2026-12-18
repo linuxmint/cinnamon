@@ -37,6 +37,7 @@ const GnomeSession = imports.misc.gnomeSession;
 const Meta = imports.gi.Meta;
 
 const Dialog = imports.ui.dialog;
+const KeyboardManager = imports.ui.keyboardManager;
 const Main = imports.ui.main;
 const PopupDialog = imports.ui.popupDialog;
 const CinnamonEntry = imports.ui.cinnamonEntry;
@@ -263,6 +264,25 @@ var AuthenticationDialog = GObject.registerClass({
             this._passwordEntry.clutter_text, 'editable',
             GObject.BindingFlags.SYNC_CREATE);
         this.setInitialKeyFocus(this._passwordEntry);
+
+        const inputSourceManager = KeyboardManager.getInputSourceManager();
+        const layoutLabel = new St.Label({ x_align: Clutter.ActorAlign.CENTER });
+        const updateLayout = () => {
+            const source = inputSourceManager.currentSource;
+            layoutLabel.text = source ? source.shortName : '';
+            layoutLabel.visible = this._passwordEntry.visible &&
+                inputSourceManager.multipleSources && !!layoutLabel.text;
+        };
+
+        const sourceId = inputSourceManager.connect('current-source-changed', updateLayout);
+        const sourcesId = inputSourceManager.connect('sources-changed', updateLayout);
+        this._passwordEntry.connect('notify::visible', updateLayout);
+        this.connect('destroy', () => {
+            inputSourceManager.disconnect(sourceId);
+            inputSourceManager.disconnect(sourcesId);
+        });
+        updateLayout();
+        passwordBox.add_child(layoutLabel);
         passwordBox.add_child(this._passwordEntry);
 
         let warningBox = new St.BoxLayout({ vertical: true });
