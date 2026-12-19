@@ -307,8 +307,6 @@ class DefaultTerminalButton(Gtk.AppChooserButton):
     #TODO: See if we can get this to change the x-terminal-emulator default to allow it to be a more global change rather then just cinnamon/nemo
     def __init__(self):
         super(DefaultTerminalButton, self).__init__()
-        self.connect("changed", self.onChanged)
-
         apps = Gio.app_info_get_all()
         self.this_item = []
         self.active_items = []
@@ -332,6 +330,8 @@ class DefaultTerminalButton(Gtk.AppChooserButton):
                         self.set_active_custom_item(self.key_value)
             count_up += 1
 
+        self.connect("changed", self.onChanged)
+
     def do_scroll_event(self, event, data=None):
         # Skip Gtk.ComboBox's default handler.
         #
@@ -349,8 +349,6 @@ class TerminalExecArgEntry(Gtk.Entry):
     def __init__(self):
         super(TerminalExecArgEntry, self).__init__()
 
-        self.connect("changed", self.onChanged)
-
         self.settings = Gio.Settings.new(TERMINAL_SCHEMA)
         self.key_value = self.settings.get_string("exec-arg")
 
@@ -358,6 +356,8 @@ class TerminalExecArgEntry(Gtk.Entry):
 
         self.set_placeholder_text("exec-arg")
         self.set_tooltip_text(_("Command-line option for your terminal to execute a passed-in command."))
+
+        self.connect("changed", self.onChanged)
 
     def onChanged(self, entry):
         self.settings.set_string("exec-arg", entry.get_buffer().get_text())
@@ -370,7 +370,6 @@ class DefaultCalculatorButton(Gtk.AppChooserButton):
         self.active_items = []
         self.settings = Gio.Settings.new(CALCULATOR_SCHEMA)
         self.key_value = self.settings.get_string("exec")
-        self.connect("changed", self.onChanged)
         count_up = 0
 
         while self.this_item is not None and count_up < len(apps):
@@ -396,6 +395,8 @@ class DefaultCalculatorButton(Gtk.AppChooserButton):
                     if self.key_value == exec_val:
                         self.set_active_custom_item(self.key_value)
             count_up += 1
+
+        self.connect("changed", self.onChanged)
 
     def onChanged(self, button):
         index_num = button.get_active()
