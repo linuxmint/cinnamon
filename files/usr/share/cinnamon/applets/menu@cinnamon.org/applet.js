@@ -1729,6 +1729,9 @@ class CinnamonMenuApplet extends Applet.TextIconApplet {
                 return false;
             };
 
+            // Leave the mouse wheel to the applications list.
+            menu.actor.set_mouse_scrolling(false);
+
             menu.actor.set_style_class_name('appmenu-context-menu');
             menu.connect('open-state-changed', this._contextMenuOpenStateChanged.bind(this));
             this.contextMenu = menu;
