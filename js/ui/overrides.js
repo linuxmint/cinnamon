@@ -72,12 +72,12 @@ function overrideClutter() {
         let below_parent = below.get_parent();
 
         if (self_parent === null) {
-            logError("Clutter.Actor.raise() actor has no parent!");
+            global.logError("Clutter.Actor.raise() actor has no parent!");
             return
         }
 
         if (self_parent !== below_parent) {
-            logError("Clutter.Actor.raise() both actors must share the same parent!");
+            global.logError("Clutter.Actor.raise() both actors must share the same parent!");
             return;
         }
 
@@ -89,12 +89,12 @@ function overrideClutter() {
         let above_parent = above.get_parent();
 
         if (self_parent === null) {
-            logError("Clutter.Actor.lower() actor has no parent!");
+            global.logError("Clutter.Actor.lower() actor has no parent!");
             return
         }
 
         if (self_parent !== above_parent) {
-            logError("Clutter.Actor.lower() both actors must share the same parent!");
+            global.logError("Clutter.Actor.lower() both actors must share the same parent!");
             return;
         }
 
@@ -106,7 +106,7 @@ function overrideClutter() {
         let self_parent = this.get_parent();
 
         if (self_parent === null) {
-            logError("Clutter.Actor.raise_top() actor has no parent!");
+            global.logError("Clutter.Actor.raise_top() actor has no parent!");
             return
         }
 
@@ -118,7 +118,7 @@ function overrideClutter() {
         let self_parent = this.get_parent();
 
         if (self_parent === null) {
-            logError("Clutter.Actor.lower_bottom() actor has no parent!");
+            global.logError("Clutter.Actor.lower_bottom() actor has no parent!");
             return
         }
 
@@ -129,7 +129,7 @@ function overrideClutter() {
 function overrideMeta() {
     Meta.BackgroundActor = {
         new_for_screen: function(_screen) {
-            logError("Meta.BackgroundActor.new_for_screen() is deprecated, use Meta.create_background_for_monitor() or Main.createFullScreenBackground().");
+            global.logError("Meta.BackgroundActor.new_for_screen() is deprecated, use Meta.create_background_for_monitor() or Main.createFullScreenBackground().");
             return Meta.X11BackgroundActor.new_for_display(global.display) ||
                    new Clutter.Actor();
         }
