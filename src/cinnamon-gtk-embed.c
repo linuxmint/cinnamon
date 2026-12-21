@@ -467,6 +467,12 @@ cinnamon_gtk_embed_unmap (ClutterActor *actor)
   stop_tray_layout (embed);
   _cinnamon_embedded_window_unmap (priv->window);
 
+  /* The tray can be mapped again before the old window actor is
+   * destroyed. Drop it now so the next map watches for its replacement.
+   */
+  if (CINNAMON_IS_TRAY_ICON (embed))
+    cinnamon_gtk_embed_remove_window_actor (embed);
+
   CLUTTER_ACTOR_CLASS (cinnamon_gtk_embed_parent_class)->unmap (actor);
 }
 
