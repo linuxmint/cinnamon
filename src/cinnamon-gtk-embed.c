@@ -28,6 +28,9 @@ struct _CinnamonGtkEmbedPrivate
   gulong window_actor_destroyed_handler;
 
   gulong window_created_handler;
+  GPtrArray *layout_watchers;
+  gulong sync_id;
+  ClutterActor *sync_stage; /* weak */
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE (CinnamonGtkEmbed, cinnamon_gtk_embed, CLUTTER_TYPE_CLONE);
@@ -368,6 +371,82 @@ cinnamon_gtk_embed_allocate (ClutterActor          *actor,
 }
 
 static void
+cancel_tray_sync (CinnamonGtkEmbedPrivate *priv)
+{
+  if (priv->sync_stage)
+    {
+      g_clear_signal_handler (&priv->sync_id, priv->sync_stage);
+      g_clear_weak_pointer (&priv->sync_stage);
+    }
+  priv->sync_id = 0;
+}
+
+static void
+tray_before_paint (ClutterStage     *stage,
+                   CinnamonGtkEmbed *embed)
+{
+  CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
+  ClutterActor *actor = CLUTTER_ACTOR (embed);
+  ClutterActorBox box;
+
+  cancel_tray_sync (priv);
+  if (!clutter_actor_is_mapped (actor) ||
+      clutter_actor_get_stage (actor) != CLUTTER_ACTOR (stage))
+    return;
+
+  clutter_actor_get_allocation_box (actor, &box);
+  sync_embed_geometry (actor, &box);
+}
+
+static void
+tray_layout_changed (GObject          *object,
+                     GParamSpec       *pspec,
+                     CinnamonGtkEmbed *embed)
+{
+  CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
+  ClutterActor *stage = clutter_actor_get_stage (CLUTTER_ACTOR (embed));
+
+  if (!stage || priv->sync_stage)
+    return;
+  g_set_weak_pointer (&priv->sync_stage, stage);
+  priv->sync_id = g_signal_connect_object (stage, "before-paint",
+                                          G_CALLBACK (tray_before_paint), embed, 0);
+}
+
+static void
+stop_tray_layout (CinnamonGtkEmbed *embed)
+{
+  CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
+  g_clear_pointer (&priv->layout_watchers, g_ptr_array_unref);
+  cancel_tray_sync (priv);
+}
+
+/* Moving the applet can leave the icon's allocation relative to its
+ * parent unchanged. Watch the ancestors too, and combine their changes
+ * into one update before painting.
+ */
+static void
+watch_tray_layout (CinnamonGtkEmbed *embed)
+{
+  CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
+  ClutterActor *node;
+
+  if (!CINNAMON_IS_TRAY_ICON (embed))
+    return;
+  stop_tray_layout (embed);
+  priv->layout_watchers = g_ptr_array_new_with_free_func (g_object_unref);
+  for (node = CLUTTER_ACTOR (embed); node; node = clutter_actor_get_parent (node))
+    {
+      GSignalGroup *group = g_signal_group_new (CLUTTER_TYPE_ACTOR);
+      g_signal_group_connect (group, "notify::allocation",
+                              G_CALLBACK (tray_layout_changed), embed);
+      g_signal_group_set_target (group, node);
+      g_ptr_array_add (priv->layout_watchers, group);
+    }
+  tray_layout_changed (NULL, NULL, embed);
+}
+
+static void
 cinnamon_gtk_embed_map (ClutterActor *actor)
 {
   CinnamonGtkEmbed *embed = CINNAMON_GTK_EMBED (actor);
@@ -376,6 +455,7 @@ cinnamon_gtk_embed_map (ClutterActor *actor)
   _cinnamon_embedded_window_map (priv->window);
 
   CLUTTER_ACTOR_CLASS (cinnamon_gtk_embed_parent_class)->map (actor);
+  watch_tray_layout (embed);
 }
 
 static void
@@ -384,6 +464,7 @@ cinnamon_gtk_embed_unmap (ClutterActor *actor)
   CinnamonGtkEmbed *embed = CINNAMON_GTK_EMBED (actor);
   CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
 
+  stop_tray_layout (embed);
   _cinnamon_embedded_window_unmap (priv->window);
 
   CLUTTER_ACTOR_CLASS (cinnamon_gtk_embed_parent_class)->unmap (actor);
@@ -394,6 +475,7 @@ cinnamon_gtk_embed_dispose (GObject *object)
 {
   CinnamonGtkEmbed *embed = CINNAMON_GTK_EMBED (object);
 
+  stop_tray_layout (embed);
   G_OBJECT_CLASS (cinnamon_gtk_embed_parent_class)->dispose (object);
 
   cinnamon_gtk_embed_set_window (embed, NULL);
