@@ -5,7 +5,6 @@ const GLib = imports.gi.GLib;
 const Lang = imports.lang;
 const Applet = imports.ui.applet;
 const PopupMenu = imports.ui.popupMenu;
-const Mainloop = imports.mainloop;
 const Util = imports.misc.util;
 
 const MESSAGE = _("Are you sure you want to delete all items from the trash?") + "\n" + _("This operation cannot be undone.");
@@ -71,7 +70,7 @@ class CinnamonTrashApplet extends Applet.IconApplet {
         }
 
         if (this.trash_changed_timeout > 0) {
-            Mainloop.source_remove(this.trash_changed_timeout);
+            GLib.source_remove(this.trash_changed_timeout);
             this.trash_changed_timeout = 0;
         }
 
@@ -87,13 +86,13 @@ class CinnamonTrashApplet extends Applet.IconApplet {
 
     _onTrashChange() {
         if (this.trash_changed_timeout > 0) {
-            Mainloop.source_remove(this.trash_changed_timeout);
+            GLib.source_remove(this.trash_changed_timeout);
             this.trash_changed_timeout = 0;
         }
 
         // 'changed' fires once per trashed file, so wait for the burst to
         // end before looking at the trash.
-        this.trash_changed_timeout = Mainloop.timeout_add(500, Lang.bind(this, this._onTrashChangeTimeout));
+        this.trash_changed_timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => this._onTrashChangeTimeout());
     }
 
     _onTrashChangeTimeout() {
