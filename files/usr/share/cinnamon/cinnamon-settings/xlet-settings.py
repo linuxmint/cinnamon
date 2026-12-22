@@ -212,7 +212,8 @@ class MainWindow(object):
         self.menu_button.set_popup(menu)
 
         scw = Gtk.ScrolledWindow()
-        scw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
+        scw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scw.set_propagate_natural_height(True)
         main_box.pack_start(scw, True, True, 0)
         self.instance_stack = Gtk.Stack()
         scw.add(self.instance_stack)
@@ -234,10 +235,10 @@ class MainWindow(object):
             natreq = self.window.get_preferred_size()[1]
             monitor = Gdk.Display.get_default().get_monitor_at_window(self.window.get_window())
 
-            height = monitor.get_workarea().height
-            if natreq.height > height - 100:
-                self.window.resize(800, 600)
-                scw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            # Open tall enough for the content, within the work area. Content revealed later scrolls.
+            height = min(natreq.height, monitor.get_workarea().height - 100)
+            if height > 600:
+                self.window.resize(800, height)
 
         self.window.connect("destroy", self.quit)
         self.window.connect("realize", check_sizing)
