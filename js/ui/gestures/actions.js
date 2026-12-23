@@ -49,7 +49,8 @@ var make_action = (settings, definition, device) => {
     }
 
     // A tap is over at once, leaving nothing to follow.
-    const follows = definition.phase === FOLLOW_PHASE &&
+    const follows = Main.animations_enabled &&
+                    definition.phase === FOLLOW_PHASE &&
                     definition.type !== GestureType.TAP &&
                     can_follow(definition.action);
 
@@ -75,12 +76,6 @@ var make_action = (settings, definition, device) => {
         case "MINIMIZE":
             return new TrackedMinimizeAction(definition, device, threshold);
         }
-    }
-
-    // A non-followable action would never run at this phase; use the
-    // default instead.
-    if (definition.phase === FOLLOW_PHASE) {
-        definition.phase = DEFAULT_PHASE;
     }
 
     switch (definition.action) {
@@ -135,12 +130,13 @@ var cleanup = () => {
 var BaseAction = class {
     constructor(definition, device, threshold) {
         this.definition = definition;
+        this.phase = definition.phase === FOLLOW_PHASE ? DEFAULT_PHASE : definition.phase;
         this.device = device;
         this.threshold = threshold;
     }
 
     begin(direction, percentage, time) {
-        if (this.definition.phase === "start") {
+        if (this.phase === "start") {
             this.do_action(direction, percentage, time);
         };
     }
@@ -149,7 +145,7 @@ var BaseAction = class {
     }
 
     end(direction, percentage, time) {
-        if (this.definition.phase !== "end" || percentage < this.threshold) {
+        if (this.phase !== "end" || percentage < this.threshold) {
             return;
         }
 
@@ -1118,7 +1114,7 @@ var VolumeAction = class extends BaseAction {
     }
 
     begin(direction, percentage, time) {
-        if (this.definition.action === "TOGGLE_MUTE" && this.definition.phase === "start") {
+        if (this.definition.action === "TOGGLE_MUTE" && this.phase === "start") {
             this._toggle_muted();
             return;
         };
@@ -1138,7 +1134,7 @@ var VolumeAction = class extends BaseAction {
     }
 
     end(direction, percentage, time) {
-        if (this.definition.action === "TOGGLE_MUTE" && this.definition.phase === "end") {
+        if (this.definition.action === "TOGGLE_MUTE" && this.phase === "end") {
             this._toggle_muted();
             return;
         };
