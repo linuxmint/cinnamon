@@ -158,8 +158,13 @@ var ContentTypeDiscoverer = class {
         contentTypes.forEach(type => {
             const app = Gio.app_info_get_default_for_type(type, false);
 
-            if (app)
+            if (app && !apps.some(existing => existing.equal(app)))
                 apps.push(app);
+
+            for (const handler of Gio.app_info_get_all_for_type(type)) {
+                if (!apps.some(existing => existing.equal(handler)))
+                    apps.push(handler);
+            }
         });
 
         callback(apps, contentTypes);
