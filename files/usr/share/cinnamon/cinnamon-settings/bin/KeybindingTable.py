@@ -16,6 +16,8 @@ from bin import util
 
 gettext.install("cinnamon", "/usr/share/locale")
 
+from bin.KeybindingWidgets import SELECTIVE_SCREENSHOT_NAME, selective_screenshot_label
+
 # Keybindings page - check if we need to store custom
 # keybindings to gsettings key as well as GConf (In Mint 14 this is changed)
 CUSTOM_KEYS_PARENT_SCHEMA = "org.cinnamon.desktop.keybindings"
@@ -895,6 +897,10 @@ class KeybindingTable(GObject.Object):
         self.emit("customs-changed")
 
     def _accel_label(self, accel_string):
+        fallback_label = selective_screenshot_label(accel_string)
+        if fallback_label is not None:
+            return fallback_label
+
         key, codes, mods = Gtk.accelerator_parse_with_keycode(accel_string)
         if key == 0 and len(codes) == 0:
             return "Keyboard" if accel_string == "XF86Keyboard" else accel_string
@@ -902,6 +908,12 @@ class KeybindingTable(GObject.Object):
         return Gtk.accelerator_get_label_with_keycode(Gdk.Display.get_default(), key, codes[0], mods)
 
     def _accels_match(self, accel_string, entry):
+        if accel_string.endswith(SELECTIVE_SCREENSHOT_NAME) or entry.endswith(SELECTIVE_SCREENSHOT_NAME):
+            if not (accel_string.endswith(SELECTIVE_SCREENSHOT_NAME) and entry.endswith(SELECTIVE_SCREENSHOT_NAME)):
+                return False
+            return Gtk.accelerator_parse(accel_string.replace(SELECTIVE_SCREENSHOT_NAME, "End")) == \
+                Gtk.accelerator_parse(entry.replace(SELECTIVE_SCREENSHOT_NAME, "End"))
+
         parsed = Gtk.accelerator_parse_with_keycode(accel_string)
         # Unparseable accelerators (Above_Tab, XF86Keyboard) all parse to the same empty result.
         if parsed.accelerator_key == 0 and len(parsed.accelerator_codes) == 0:
