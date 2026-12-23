@@ -336,6 +336,7 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
         this.actor.connect("scroll-event", Lang.bind(this, this._onScrollEvent));
 
         this._proxy = null;
+        this._devicesChangedId = 0;
 
         this._panelEditModeId = global.settings.connect('changed::' + PANEL_EDIT_MODE_KEY,
             () => this._onPanelEditModeChanged());
@@ -611,6 +612,18 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
     }
 
     _devicesChanged() {
+        if (!this._proxy || this._devicesChangedId || this._cancellable.is_cancelled())
+            return;
+
+        // Coalesce bursts of power notifications into one device refresh.
+        this._devicesChangedId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
+            this._devicesChangedId = 0;
+            this._refreshDevices();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _refreshDevices() {
 
         this._devices = [];
         this._primaryDevice = null;
@@ -801,6 +814,11 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
 
         // Stop UPower replies from landing on a destroyed applet.
         this._cancellable.cancel();
+
+        if (this._devicesChangedId) {
+            GLib.source_remove(this._devicesChangedId);
+            this._devicesChangedId = 0;
+        }
 
         // Drop the labelinfo/showmulti bindings, which would otherwise keep
         // calling _devicesChanged() on the removed instance.
