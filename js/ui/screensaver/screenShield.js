@@ -311,20 +311,16 @@ var ScreenShield = GObject.registerClass({
         }
 
         // Wake up on user activity
-        let wasLocked = this._state === State.LOCKED;
         let wasShown = this._state === State.SHOWN;
         this.simulateUserActivity();
 
         if (wasShown)
             return Clutter.EVENT_STOP;
 
-        // Forward the initial keypress that woke the unlock dialog,
-        // before the entry has focus.
-        if (wasLocked && type === Clutter.EventType.KEY_PRESS) {
-            let unichar = event.get_key_unicode();
-            if (GLib.unichar_isprint(unichar)) {
-                this._dialog.addCharacter(unichar);
-            }
+        // Forward keypresses while the unlock dialog is waiting for a PAM prompt.
+        if (this._state === State.UNLOCKING && type === Clutter.EventType.KEY_PRESS &&
+            this._dialog.handleEarlyKeyPress(event)) {
+            return Clutter.EVENT_STOP;
         }
 
         return Clutter.EVENT_PROPAGATE;
