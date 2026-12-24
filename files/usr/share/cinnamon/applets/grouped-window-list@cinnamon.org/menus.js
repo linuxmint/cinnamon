@@ -781,28 +781,28 @@ class WindowThumbnail {
     }
 
     destroyOverlayPreview() {
-        if (!this.state.lastOverlayPreview) return;
+        const overlayPreview = this.state.lastOverlayPreview;
+        if (!overlayPreview) return;
+
+        // The preview is shared by all thumbnails, so release it before fading out.
+        // Otherwise the next thumbnail would ease and destroy the same actor again.
+        this.state.set({lastOverlayPreview: null});
 
         if (this.state.settings.peekTimeOut) {
-            const currOverlayPreview = this.state.lastOverlayPreview;
             setOpacity(
                 this.state.settings.peekTimeOut,
-                currOverlayPreview,
+                overlayPreview,
                 0,
-                () => this._destroyOverlayPreview(currOverlayPreview)
+                () => this._destroyOverlayPreview(overlayPreview)
             );
         } else {
-            this._destroyOverlayPreview(this.state.lastOverlayPreview);
+            this._destroyOverlayPreview(overlayPreview);
         }
     }
 
     _destroyOverlayPreview(overlayPreview) {
         Main.switcherGroup.remove_child(overlayPreview);
         overlayPreview.destroy();
-
-        if(overlayPreview === this.state.lastOverlayPreview) {
-            this.state.set({lastOverlayPreview: null});
-        }
     }
 
     destroy() {
