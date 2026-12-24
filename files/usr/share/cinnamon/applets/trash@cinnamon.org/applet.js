@@ -5,7 +5,6 @@ const GLib = imports.gi.GLib;
 const Lang = imports.lang;
 const Applet = imports.ui.applet;
 const PopupMenu = imports.ui.popupMenu;
-const Mainloop = imports.mainloop;
 const Util = imports.misc.util;
 
 const MESSAGE = _("Are you sure you want to delete all items from the trash?") + "\n" + _("This operation cannot be undone.");
@@ -70,7 +69,15 @@ class CinnamonTrashApplet extends Applet.IconApplet {
             this.monitor_changed_id = 0;
         }
 
-        this.moniitor = 0;
+        if (this.trash_changed_timeout > 0) {
+            GLib.source_remove(this.trash_changed_timeout);
+            this.trash_changed_timeout = 0;
+        }
+
+        if (this.monitor) {
+            this.monitor.cancel();
+            this.monitor = null;
+        }
     }
 
     _openTrash() {
@@ -79,42 +86,38 @@ class CinnamonTrashApplet extends Applet.IconApplet {
 
     _onTrashChange() {
         if (this.trash_changed_timeout > 0) {
-            Mainloop.source_remove(this.trash_changed_timeout);
+            GLib.source_remove(this.trash_changed_timeout);
             this.trash_changed_timeout = 0;
         }
 
-        this.trash_changed_timeout = Mainloop.idle_add(Lang.bind(this, this._onTrashChangeTimeout), GLib.PRIORITY_LOW);
+        // 'changed' fires once per trashed file, so wait for the burst to
+        // end before looking at the trash.
+        this.trash_changed_timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => this._onTrashChangeTimeout());
     }
 
     _onTrashChangeTimeout() {
         this.trash_changed_timeout = 0;
-        const children = this.trash_directory.enumerate_children_async(
-            'standard::*',
+        // Only emptiness matters, so ask for the item count instead of
+        // enumerating every item in the trash.
+        this.trash_directory.query_info_async(
+            'trash::item-count',
             Gio.FileQueryInfoFlags.NONE,
             GLib.PRIORITY_LOW,
             null,
-            (...args) => this._enumerateChildrenCallback(...args)
+            (...args) => this._queryInfoCallback(...args)
         );
 
         return GLib.SOURCE_REMOVE;
     }
 
-    _enumerateChildrenCallback(file, result) {
+    _queryInfoCallback(file, result) {
         try {
-            const child_info = file.enumerate_children_finish(result);
-            child_info.next_files_async(
-                1,
-                GLib.PRIORITY_LOW,
-                null,
-                (enumerator, res) => {
-                    file = enumerator.next_files_finish(res);
-                    if (file.length > 0) {
-                        this.set_applet_icon_symbolic_name("xsi-user-trash-full");
-                    } else {
-                        this.set_applet_icon_symbolic_name("xsi-user-trash");
-                    }
-                }
-            );
+            const info = file.query_info_finish(result);
+            if (info.get_attribute_uint32('trash::item-count') > 0) {
+                this.set_applet_icon_symbolic_name("xsi-user-trash-full");
+            } else {
+                this.set_applet_icon_symbolic_name("xsi-user-trash");
+            }
         } catch(e) {
             global.logWarning(`Could not check trash uri: ${e.message}`);
         }
