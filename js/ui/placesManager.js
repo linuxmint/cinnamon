@@ -58,6 +58,42 @@ function _makeLaunchContext(params)
     return launchContext;
 }
 
+function removeDevice(mount, volume, drive) {
+    let mountOp = new CinnamonMountOperation.CinnamonMountOperation();
+    let op = mountOp.mountOp;
+    let flags = Gio.MountUnmountFlags.NONE;
+
+    if (drive &&
+        drive.get_start_stop_type() == Gio.DriveStartStopType.SHUTDOWN &&
+        drive.can_stop()) {
+        drive.stop(flags, op, null,
+            (o, res) => _finishRemoveDevice(() => o.stop_finish(res)));
+    } else if (drive && drive.can_eject()) {
+        drive.eject_with_operation(flags, op, null,
+            (o, res) => _finishRemoveDevice(() => o.eject_with_operation_finish(res)));
+    } else if (volume && volume.can_eject()) {
+        volume.eject_with_operation(flags, op, null,
+            (o, res) => _finishRemoveDevice(() => o.eject_with_operation_finish(res)));
+    } else if (mount && mount.can_eject()) {
+        mount.eject_with_operation(flags, op, null,
+            (o, res) => _finishRemoveDevice(() => o.eject_with_operation_finish(res)));
+    } else if (mount && mount.can_unmount()) {
+        mount.unmount_with_operation(flags, op, null,
+            (o, res) => _finishRemoveDevice(() => o.unmount_with_operation_finish(res)));
+    }
+}
+
+function _finishRemoveDevice(finishFunc) {
+    try {
+        finishFunc();
+    } catch (e) {
+        // The user aborted via the mount-operation dialog.
+        if (e.matches && e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.FAILED_HANDLED))
+            return;
+        global.logError('Failed to remove device: ' + e.message);
+    }
+}
+
 function PlaceDeviceInfo(mount) {
     this._init(mount);
 }
@@ -107,24 +143,7 @@ PlaceDeviceInfo.prototype = {
         if (!this.isRemovable())
             return;
 
-        let mountOp = new CinnamonMountOperation.CinnamonMountOperation();
-        let drive = this._mount.get_drive();
-        let volume = this._mount.get_volume();
-
-        if (drive &&
-            drive.get_start_stop_type() == Gio.DriveStartStopType.SHUTDOWN &&
-            drive.can_stop()) {
-            drive.stop(0, mountOp.mountOp, null, null);
-        } else {
-            if (drive && drive.can_eject())
-                drive.eject_with_operation(0, mountOp.mountOp, null, null);
-            else if (volume && volume.can_eject())
-                volume.eject_with_operation(0, mountOp.mountOp, null, null);
-            else if (this._mount.can_eject())
-                this._mount.eject_with_operation(0, mountOp.mountOp, null, null);
-            else if (this._mount.can_unmount())
-                this._mount.unmount_with_operation(0, mountOp.mountOp, null, null);
-        }
+        removeDevice(this._mount, this._mount.get_volume(), this._mount.get_drive());
 
         this.busyWaitId = 0;
         return false;
