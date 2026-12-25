@@ -1267,9 +1267,10 @@ class CinnamonMenuApplet extends Applet.TextIconApplet {
             this._size_dirty = true;
         });
 
-        global.connect("scale-changed", () => {
+        this._globalSignals = new SignalManager.SignalManager(null);
+        this._globalSignals.connect(global, "scale-changed", () => {
             this._size_dirty = true;
-        })
+        });
 
         this._resizer = new Applet.PopupResizeHandler(this.menu.actor,
             () => this._orientation,
@@ -1325,7 +1326,7 @@ class CinnamonMenuApplet extends Applet.TextIconApplet {
 
         this._updateKeybinding();
 
-        Main.themeManager.connect("theme-set", this._theme_set.bind(this));
+        this._globalSignals.connect(Main.themeManager, "theme-set", this._theme_set.bind(this));
         this._updateIconAndLabel();
 
         this._searchInactiveIcon = new St.Icon({
@@ -1361,12 +1362,12 @@ class CinnamonMenuApplet extends Applet.TextIconApplet {
         this._activeContextMenuParent = null;
         this._activeContextMenuItem = null;
         this._display();
-        appsys.connect('installed-changed', () => this.queueRefresh(RefreshFlags.APP | RefreshFlags.FAV_APP));
-        AppFavorites.getAppFavorites().connect('changed', () => this.queueRefresh(RefreshFlags.FAV_APP));
-        Main.placesManager.connect('places-updated', () => this.queueRefresh(RefreshFlags.PLACE));
-        this.RecentManager.connect('changed', () => this.queueRefresh(RefreshFlags.RECENT));
-        this.privacy_settings.connect("changed::" + REMEMBER_RECENT_KEY, () => this.queueRefresh(RefreshFlags.RECENT));
-        XApp.Favorites.get_default().connect("changed", () => this.queueRefresh(RefreshFlags.FAV_DOC));
+        this._globalSignals.connect(appsys, 'installed-changed', () => this.queueRefresh(RefreshFlags.APP | RefreshFlags.FAV_APP));
+        this._globalSignals.connect(AppFavorites.getAppFavorites(), 'changed', () => this.queueRefresh(RefreshFlags.FAV_APP));
+        this._globalSignals.connect(Main.placesManager, 'places-updated', () => this.queueRefresh(RefreshFlags.PLACE));
+        this._globalSignals.connect(this.RecentManager, 'changed', () => this.queueRefresh(RefreshFlags.RECENT));
+        this._globalSignals.connect(this.privacy_settings, "changed::" + REMEMBER_RECENT_KEY, () => this.queueRefresh(RefreshFlags.RECENT));
+        this._globalSignals.connect(XApp.Favorites.get_default(), "changed", () => this.queueRefresh(RefreshFlags.FAV_DOC));
         this._pathCompleter = new Gio.FilenameCompleter();
         this._pathCompleter.set_dirs_only(false);
         this.contextMenu = null;
@@ -1521,6 +1522,12 @@ class CinnamonMenuApplet extends Applet.TextIconApplet {
 
     on_applet_removed_from_panel () {
         Main.keybindingManager.removeXletHotKey(this, "overlay-key");
+        this._globalSignals.disconnectAllSignals();
+        if (this.refreshId) {
+            Mainloop.source_remove(this.refreshId);
+            this.refreshId = 0;
+        }
+        this.menu.destroy();
     }
 
     // settings button callbacks
