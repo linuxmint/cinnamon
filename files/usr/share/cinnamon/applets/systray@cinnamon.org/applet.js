@@ -174,7 +174,8 @@ class CinnamonSystrayApplet extends Applet.Applet {
                     return GLib.SOURCE_REMOVE;
                 }
 
-                icon.reactive = true;
+                // In panel edit mode, let clicks through to the applet so it can be dragged.
+                icon.reactive = !global.settings.get_boolean('panel-edit-mode');
                 icon.visible = true;
                 icon.set_size(this.icon_size, this.icon_size);
                 icon.ease({
