@@ -502,8 +502,7 @@ class Module:
 
             search = self.kb_search_binding.get_accel_string()
             if search:
-                entries = [Gtk.accelerator_parse_with_keycode(entry) for entry in keybinding.entries]
-                return Gtk.accelerator_parse_with_keycode(search) in entries
+                return any(self.kb_table._accels_match(search, entry) for entry in keybinding.entries if entry)
 
             if self.current_category and hasattr(self.current_category, 'int_name'):
                 return keybinding.category == self.current_category.int_name

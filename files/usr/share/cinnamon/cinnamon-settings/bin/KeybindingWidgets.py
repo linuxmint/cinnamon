@@ -5,6 +5,20 @@ from bin import util
 
 print("KeybindingWidgets session type: %s" % util.get_session_type())
 
+# GTK 3 may lack names for newer XKB keysyms.
+SELECTIVE_SCREENSHOT_KEYVAL = 0x1008127a
+SELECTIVE_SCREENSHOT_NAME = "XF86SelectiveScreenshot"
+
+
+def selective_screenshot_label(accel_string):
+    if accel_string.endswith(SELECTIVE_SCREENSHOT_NAME):
+        modifiers = accel_string[:-len(SELECTIVE_SCREENSHOT_NAME)]
+        key, mods = Gtk.accelerator_parse(modifiers + "End")
+        label = Gtk.accelerator_get_label(key, mods)
+        return label.removesuffix(Gtk.accelerator_get_label(key, Gdk.ModifierType(0))) + SELECTIVE_SCREENSHOT_NAME
+    return None
+
+
 TEACH_OSD_ICON = "xsi-keyboard-shortcuts-symbolic"
 TEACH_OSD_TIMEOUT_MS = 10000
 
@@ -271,9 +285,13 @@ class CellRendererKeybinding(Gtk.CellRendererText):
             if "XF86Keyboard" in valid:
                 restore_keyboard = True
                 valid = valid.replace("XF86Keyboard", "End")
-            key, codes, mods = Gtk.accelerator_parse_with_keycode(valid)
-            if codes is not None and len(codes) > 0:
-                text = Gtk.accelerator_get_label_with_keycode(None, key, codes[0], mods)
+            fallback_label = selective_screenshot_label(valid)
+            if fallback_label is not None:
+                text = fallback_label
+            else:
+                key, codes, mods = Gtk.accelerator_parse_with_keycode(valid)
+                if codes is not None and len(codes) > 0:
+                    text = Gtk.accelerator_get_label_with_keycode(None, key, codes[0], mods)
             if restore_atab:
                 text = text.replace("`", "AboveTab")
             elif restore_keyboard:
@@ -421,6 +439,10 @@ class CellRendererKeybinding(Gtk.CellRendererText):
 
         accel_string = Gtk.accelerator_name_with_keycode(None, accel_key, event.hardware_keycode, Gdk.ModifierType(accel_mods))
         accel_label = Gtk.accelerator_get_label_with_keycode(None, accel_key, event.hardware_keycode, Gdk.ModifierType(accel_mods))
+
+        if accel_key == SELECTIVE_SCREENSHOT_KEYVAL and accel_string.endswith("0x1008127a"):
+            accel_string = accel_string.removesuffix("0x1008127a") + SELECTIVE_SCREENSHOT_NAME
+            accel_label = selective_screenshot_label(accel_string)
 
         # print("accel_mods: %d, keyval: %d, Storing %s as %s" % (accel_mods, keyval, accel_label, accel_string))
 
