@@ -323,6 +323,18 @@
       </description>
     </key>
 
+    <key name="hotcorner-window-overview-hide-minimized" type="b">
+      <default>false</default>
+      <summary>Hide minimized windows in the window overview</summary>
+      <description>If enabled, the window overview triggered by the "Show all windows" hot corner action only displays windows which are not minimized. This affects every way of opening the window overview, not just the hot corner.</description>
+    </key>
+
+    <key name="hotcorner-window-overview-show-minimized-cards" type="b">
+      <default>false</default>
+      <summary>Show minimized windows as cards in the window overview</summary>
+      <description>If enabled, minimized windows are shown as a row of thumbnail cards along the bottom of the window overview.</description>
+    </key>
+
     <key name="panel-launchers" type="as">
       <default>["DEPRECATED"]</default>
       <summary>Obsolete - unused</summary>
