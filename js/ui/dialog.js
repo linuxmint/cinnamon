@@ -374,17 +374,16 @@ var ListSection = GObject.registerClass({
             item.reactive = true;
             item.track_hover = true;
             item.connect('button-press-event', (actor, event) => {
+                if (event.get_button() !== 1)
+                    return Clutter.EVENT_PROPAGATE;
+
+                this._onItemClicked(item);
                 if (event.get_click_count() === 2) {
                     let children = this.list.get_children();
                     let index = children.indexOf(item);
                     if (index >= 0)
                         this.emit('row-activated', index);
-                    return Clutter.EVENT_STOP;
                 }
-                return Clutter.EVENT_PROPAGATE;
-            });
-            item.connect('button-release-event', () => {
-                this._onItemClicked(item);
                 return Clutter.EVENT_STOP;
             });
         }

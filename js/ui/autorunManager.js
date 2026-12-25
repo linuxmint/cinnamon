@@ -37,6 +37,7 @@ var AutorunSetting = {
 const AUTORUN_ITEM_APP = 0;
 const AUTORUN_ITEM_OPEN_FOLDER = 1;
 const AUTORUN_ITEM_DO_NOTHING = 2;
+const AUTORUN_ITEM_OTHER_APP = 3;
 
 var LIST_ITEM_ICON_SIZE = 36;
 
@@ -158,8 +159,13 @@ var ContentTypeDiscoverer = class {
         contentTypes.forEach(type => {
             const app = Gio.app_info_get_default_for_type(type, false);
 
-            if (app)
+            if (app && !apps.some(existing => existing.equal(app)))
                 apps.push(app);
+
+            for (const handler of Gio.app_info_get_all_for_type(type)) {
+                if (!apps.some(existing => existing.equal(handler)))
+                    apps.push(handler);
+            }
         });
 
         callback(apps, contentTypes);
@@ -364,20 +370,7 @@ class AutorunDialog extends PopupDialog.PopupDialog {
     }
 
     _populateAppList() {
-        this._apps.forEach((app, idx) => {
-            let icon = app.get_icon();
-            let iconActor = icon
-                ? new St.Icon({ gicon: icon, icon_size: LIST_ITEM_ICON_SIZE })
-                : new St.Icon({ icon_name: 'application-x-executable', icon_size: LIST_ITEM_ICON_SIZE });
-
-            let item = new Dialog.ListSectionItem({
-                icon_actor: iconActor,
-                title: app.get_name(),
-            });
-            item._autorunType = AUTORUN_ITEM_APP;
-            item._appIndex = idx;
-            this._appSection.addItem(item);
-        });
+        this._apps.forEach((app, idx) => this._addAppItem(app, idx));
 
         let openFolderItem = new Dialog.ListSectionItem({
             icon_actor: new St.Icon({ icon_name: 'folder-open', icon_size: LIST_ITEM_ICON_SIZE, icon_type: St.IconType.FULLCOLOR }),
@@ -392,12 +385,57 @@ class AutorunDialog extends PopupDialog.PopupDialog {
         });
         doNothingItem._autorunType = AUTORUN_ITEM_DO_NOTHING;
         this._appSection.addItem(doNothingItem);
+
+        let otherAppItem = new Dialog.ListSectionItem({
+            icon_actor: new St.Icon({ icon_name: 'application-x-executable', icon_size: LIST_ITEM_ICON_SIZE }),
+            title: _("Open with other application..."),
+        });
+        otherAppItem._autorunType = AUTORUN_ITEM_OTHER_APP;
+        this._appSection.addItem(otherAppItem);
+    }
+
+    _addAppItem(app, idx) {
+        let icon = app.get_icon();
+        let iconActor = icon
+            ? new St.Icon({ gicon: icon, icon_size: LIST_ITEM_ICON_SIZE })
+            : new St.Icon({ icon_name: 'application-x-executable', icon_size: LIST_ITEM_ICON_SIZE });
+
+        let item = new Dialog.ListSectionItem({
+            icon_actor: iconActor,
+            title: app.get_name(),
+        });
+        item._autorunType = AUTORUN_ITEM_APP;
+        item._appIndex = idx;
+        this._appSection.addItem(item);
+    }
+
+    _showOtherApps(item) {
+        let apps = Gio.app_info_get_all().filter(app =>
+            app.should_show() && (app.supports_files() || app.supports_uris()) &&
+            !this._apps.some(existing => existing.equal(app)));
+        apps.sort((a, b) => a.get_name().localeCompare(b.get_name()));
+
+        let index = this._appSection.selectedIndex;
+        this._appSection.selectIndex(0);
+        item.destroy();
+
+        for (let app of apps) {
+            this._addAppItem(app, this._apps.length);
+            this._apps.push(app);
+        }
+
+        this._appSection.selectIndex(index);
     }
 
     _onOk() {
         let selected = this._appSection.selectedItem;
         if (!selected)
             return;
+
+        if (selected._autorunType === AUTORUN_ITEM_OTHER_APP) {
+            this._showOtherApps(selected);
+            return;
+        }
 
         let remember = this._alwaysCheckBox?.checked ?? false;
 
