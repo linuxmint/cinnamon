@@ -1495,8 +1495,9 @@ class CinnamonMenuApplet extends Applet.TextIconApplet {
             return;
 
         this._appletEnterEventId = this.actor.connect('enter-event', () => {
+            this._clearDelayCallbacks();
             if (this.hover_delay_ms > 0) {
-                this._appletLeaveEventId = this.actor.connect('leave-event', () => { this._clearDelayCallbacks });
+                this._appletLeaveEventId = this.actor.connect('leave-event', () => { this._clearDelayCallbacks(); });
                 this._appletHoverDelayId = Mainloop.timeout_add(this.hover_delay_ms,
                     () => {
                         this.openMenu();
