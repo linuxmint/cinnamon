@@ -9,6 +9,8 @@
 #include <gdk/gdkx.h>
 #include <meta/display.h>
 #include <meta/window.h>
+#include <meta/util.h>
+#include "cinnamon-tray-icon.h"
 
 enum {
    PROP_0,
@@ -26,6 +28,9 @@ struct _CinnamonGtkEmbedPrivate
   gulong window_actor_destroyed_handler;
 
   gulong window_created_handler;
+  GPtrArray *layout_watchers;
+  gulong sync_id;
+  ClutterActor *sync_stage; /* weak */
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE (CinnamonGtkEmbed, cinnamon_gtk_embed, CLUTTER_TYPE_CLONE);
@@ -278,26 +283,167 @@ cinnamon_gtk_embed_get_preferred_height (ClutterActor *actor,
     *min_height_p = *natural_height_p = 0;
 }
 
+/* CinnamonTrayIcon sends events at the centre of the embedded window.
+ * Convert that point to X11 root coordinates without scaling the window
+ * itself. Its allocation is already in GDK units.
+ */
 static void
-cinnamon_gtk_embed_allocate (ClutterActor          *actor,
-                          const ClutterActorBox *box)
+tray_stage_to_root (int  stage_width, int  stage_height,
+                    int  root_width,  int  root_height,
+                    int  width,       int  height,
+                    int *x,           int *y)
+{
+  int scale;
+  gint64 root_x, root_y;
+
+  /* Only use a uniform integer scale. The root and stage sizes can be
+   * temporarily out of sync during monitor reconfiguration.
+   */
+  if (stage_width <= 0 || stage_height <= 0 ||
+      root_width <= stage_width || root_height <= stage_height ||
+      root_width % stage_width || root_height % stage_height ||
+      width <= 0 || height <= 0)
+    return;
+
+  scale = root_width / stage_width;
+  if (scale != root_height / stage_height)
+    return;
+
+  root_x = ((gint64) *x + width / 2) * scale - width / 2;
+  root_y = ((gint64) *y + height / 2) * scale - height / 2;
+  if (root_x < G_MINSHORT || root_x > G_MAXSHORT ||
+      root_y < G_MINSHORT || root_y > G_MAXSHORT)
+    return;
+
+  *x = (int) root_x;
+  *y = (int) root_y;
+}
+
+static void
+sync_embed_geometry (ClutterActor          *actor,
+                     const ClutterActorBox *box)
 {
   CinnamonGtkEmbed *embed = CINNAMON_GTK_EMBED (actor);
   CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
   float wx, wy;
+  int x, y;
 
-  CLUTTER_ACTOR_CLASS (cinnamon_gtk_embed_parent_class)->
-    allocate (actor, box);
+  if (!priv->window)
+    return;
 
-  /* Find the actor's new coordinates in terms of the stage (which is
-   * priv->window's parent window.
+  /* Get the actor's stage coordinates before converting tray icon positions
+   * to X11 root coordinates when needed.
    */
   clutter_actor_get_transformed_position (actor, &wx, &wy);
 
-  _cinnamon_embedded_window_allocate (priv->window,
-                                   (int)(0.5 + wx), (int)(0.5 + wy),
-                                   box->x2 - box->x1,
-                                   box->y2 - box->y1);
+  x = (int) (0.5 + wx);
+  y = (int) (0.5 + wy);
+  if (meta_is_wayland_compositor () && CINNAMON_IS_TRAY_ICON (actor) &&
+      gtk_widget_get_scale_factor (GTK_WIDGET (priv->window)) == 1)
+    {
+      GdkScreen *screen = gtk_widget_get_screen (GTK_WIDGET (priv->window));
+      GdkWindow *root = gdk_screen_get_root_window (screen);
+      MetaDisplay *display = cinnamon_global_get_display (cinnamon_global_get ());
+      int sw, sh;
+
+      if (display && GDK_IS_X11_WINDOW (root))
+        {
+          meta_display_get_size (display, &sw, &sh);
+          tray_stage_to_root (sw, sh,
+                              gdk_window_get_width (root),
+                              gdk_window_get_height (root),
+                              box->x2 - box->x1, box->y2 - box->y1,
+                              &x, &y);
+        }
+    }
+
+  _cinnamon_embedded_window_allocate (priv->window, x, y,
+                                      box->x2 - box->x1,
+                                      box->y2 - box->y1);
+}
+
+static void
+cinnamon_gtk_embed_allocate (ClutterActor          *actor,
+                             const ClutterActorBox *box)
+{
+  CLUTTER_ACTOR_CLASS (cinnamon_gtk_embed_parent_class)->allocate (actor, box);
+  sync_embed_geometry (actor, box);
+}
+
+static void
+cancel_tray_sync (CinnamonGtkEmbedPrivate *priv)
+{
+  if (priv->sync_stage)
+    {
+      g_clear_signal_handler (&priv->sync_id, priv->sync_stage);
+      g_clear_weak_pointer (&priv->sync_stage);
+    }
+  priv->sync_id = 0;
+}
+
+static void
+tray_before_paint (ClutterStage     *stage,
+                   CinnamonGtkEmbed *embed)
+{
+  CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
+  ClutterActor *actor = CLUTTER_ACTOR (embed);
+  ClutterActorBox box;
+
+  cancel_tray_sync (priv);
+  if (!clutter_actor_is_mapped (actor) ||
+      clutter_actor_get_stage (actor) != CLUTTER_ACTOR (stage))
+    return;
+
+  clutter_actor_get_allocation_box (actor, &box);
+  sync_embed_geometry (actor, &box);
+}
+
+static void
+tray_layout_changed (GObject          *object,
+                     GParamSpec       *pspec,
+                     CinnamonGtkEmbed *embed)
+{
+  CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
+  ClutterActor *stage = clutter_actor_get_stage (CLUTTER_ACTOR (embed));
+
+  if (!stage || priv->sync_stage)
+    return;
+  g_set_weak_pointer (&priv->sync_stage, stage);
+  priv->sync_id = g_signal_connect_object (stage, "before-paint",
+                                          G_CALLBACK (tray_before_paint), embed, 0);
+}
+
+static void
+stop_tray_layout (CinnamonGtkEmbed *embed)
+{
+  CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
+  g_clear_pointer (&priv->layout_watchers, g_ptr_array_unref);
+  cancel_tray_sync (priv);
+}
+
+/* Moving the applet can leave the icon's allocation relative to its
+ * parent unchanged. Watch the ancestors too, and combine their changes
+ * into one update before painting.
+ */
+static void
+watch_tray_layout (CinnamonGtkEmbed *embed)
+{
+  CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
+  ClutterActor *node;
+
+  if (!CINNAMON_IS_TRAY_ICON (embed))
+    return;
+  stop_tray_layout (embed);
+  priv->layout_watchers = g_ptr_array_new_with_free_func (g_object_unref);
+  for (node = CLUTTER_ACTOR (embed); node; node = clutter_actor_get_parent (node))
+    {
+      GSignalGroup *group = g_signal_group_new (CLUTTER_TYPE_ACTOR);
+      g_signal_group_connect (group, "notify::allocation",
+                              G_CALLBACK (tray_layout_changed), embed);
+      g_signal_group_set_target (group, node);
+      g_ptr_array_add (priv->layout_watchers, group);
+    }
+  tray_layout_changed (NULL, NULL, embed);
 }
 
 static void
@@ -309,6 +455,7 @@ cinnamon_gtk_embed_map (ClutterActor *actor)
   _cinnamon_embedded_window_map (priv->window);
 
   CLUTTER_ACTOR_CLASS (cinnamon_gtk_embed_parent_class)->map (actor);
+  watch_tray_layout (embed);
 }
 
 static void
@@ -317,7 +464,14 @@ cinnamon_gtk_embed_unmap (ClutterActor *actor)
   CinnamonGtkEmbed *embed = CINNAMON_GTK_EMBED (actor);
   CinnamonGtkEmbedPrivate *priv = cinnamon_gtk_embed_get_instance_private (embed);
 
+  stop_tray_layout (embed);
   _cinnamon_embedded_window_unmap (priv->window);
+
+  /* The tray can be mapped again before the old window actor is
+   * destroyed. Drop it now so the next map watches for its replacement.
+   */
+  if (CINNAMON_IS_TRAY_ICON (embed))
+    cinnamon_gtk_embed_remove_window_actor (embed);
 
   CLUTTER_ACTOR_CLASS (cinnamon_gtk_embed_parent_class)->unmap (actor);
 }
@@ -327,6 +481,7 @@ cinnamon_gtk_embed_dispose (GObject *object)
 {
   CinnamonGtkEmbed *embed = CINNAMON_GTK_EMBED (object);
 
+  stop_tray_layout (embed);
   G_OBJECT_CLASS (cinnamon_gtk_embed_parent_class)->dispose (object);
 
   cinnamon_gtk_embed_set_window (embed, NULL);
