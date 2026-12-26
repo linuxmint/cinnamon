@@ -47,7 +47,7 @@ class DBusProperty:
         if instance is None:
             return self
         variant = instance._proxy.get_cached_property(self.dbus_name)
-        return variant.unpack() if variant else None
+        return variant.unpack() if variant is not None else None
 
 
 class DBusObject:
@@ -289,7 +289,7 @@ class Module:
 
         # Check that org.freedesktop.bolt is available on the system
         if not self.is_bolt_available():
-            text = _("The %s service is missing or not activatable.") % BOLT_BUS_NAME
+            text = _("The 'bolt' package must be installed to manage Thunderbolt and USB4 devices.")
             self.disabled_label.set_markup(f"<big><b>{text}</b></big>")
             self.disabled_retry_button.set_visible(True)
             self.disabled_retry_button.set_sensitive(True)
