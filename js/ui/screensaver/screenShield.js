@@ -921,6 +921,12 @@ var ScreenShield = GObject.registerClass({
         // repositioned from here.
         widget.set_position(x, y);
         widget.set_size(sectorWidth, sectorHeight);
+
+        widget.ease({
+            opacity: 255,
+            duration: FADE_TIME,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
     }
 
     _scheduleWidgetLoading() {
@@ -1003,6 +1009,10 @@ var ScreenShield = GObject.registerClass({
         this._widgets.push(widget);
 
         this.add_child(widget);
+        // Set the initial opacity to 0 so the widget doesn't show before
+        // the animation starts
+        widget.opacity = 0;
+
         this._positionWidgetByState(widget);
 
         widget.onScreensaverActivated();
@@ -1114,8 +1124,14 @@ var ScreenShield = GObject.registerClass({
         if (!monitor)
             monitor = Main.layoutManager.primaryMonitor;
 
-        if (monitor)
-            this._positionWidget(widget, monitor, pos);
+        if (monitor) {
+            widget.ease({
+                opacity: 0,
+                duration: FADE_TIME,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onStopped: () => this._positionWidget(widget, monitor, pos),
+            });
+        }
     }
 
     _startFloatTimer() {
