@@ -50,17 +50,9 @@ var ScreenSaverService = class ScreenSaverService {
                                    null, null);
 
         if (this._screenShield) {
-            this._screenShield.connect('locked', this._onLocked.bind(this));
-            this._screenShield.connect('unlocked', this._onUnlocked.bind(this));
+            this._screenShield.connect('notify::visible',
+                () => this._emitActiveChanged(this._screenShield.visible));
         }
-    }
-
-    _onLocked() {
-        this._emitActiveChanged(true);
-    }
-
-    _onUnlocked() {
-        this._emitActiveChanged(false);
     }
 
     _emitActiveChanged(isActive) {
@@ -71,7 +63,7 @@ var ScreenSaverService = class ScreenSaverService {
     }
 
     GetActiveAsync(params, invocation) {
-        let isActive = this._screenShield.isLocked();
+        let isActive = this._screenShield.visible;
         invocation.return_value(GLib.Variant.new('(b)', [isActive]));
     }
 
