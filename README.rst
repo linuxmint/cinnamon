@@ -9,7 +9,7 @@ Contributing
 Cinnamon is on GitHub at https://github.com/linuxmint/cinnamon.
 
 Note that some issues may not be with Cinnamon itself. For a list of related components,
-please see https://projects.linuxmint.com/cinnamon/.
+please see https://xapp-project.org/.
 
 
 License
