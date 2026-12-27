@@ -110,20 +110,12 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
         this._notificationbin = new St.BoxLayout({vertical:true});
 
         // Setup the tray icon.
-        this.menu_label = new PopupMenu.PopupMenuItem(stringify(this.notifications.length));
-        this.menu_label.actor.reactive = false;
-        this.menu_label.actor.can_focus = false;
-        this.menu_label.label.add_style_class_name('popup-subtitle-menu-item');
-
-        this.clear_separator = new PopupMenu.PopupSeparatorMenuItem();
-
         this.clear_action = new PopupMenu.PopupMenuItem(_("Clear notifications"));
         this.clear_action.connect('activate', this._clear_all.bind(this));
         this.clear_action.actor.hide();
 
         this.menu.addMenuItem(this.clear_action);
         this.menu.addMenuItem(this.clear_separator);
-        this.menu.addMenuItem(this.menu_label);
         this.menu.addActor(this._maincontainer);
        
         this.scrollview = new St.ScrollView({ x_fill: true, y_fill: true, y_align: St.Align.START, style_class: "vfade"});
@@ -154,14 +146,12 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
         this.menu.box.remove_all_children();
         
         if (this._orientation == St.Side.BOTTOM) {
-            this.menu.addActor(this.menu_label.actor);
             this.menu.addActor(this._maincontainer);
             this.menu.addActor(this.clear_separator.actor);
             this.menu.addActor(this.clear_action.actor);
         } else {
             this.menu.addActor(this.clear_action.actor);
             this.menu.addActor(this.clear_separator.actor);
-            this.menu.addActor(this.menu_label.actor);
             this.menu.addActor(this._maincontainer);
         }
 
@@ -270,7 +260,6 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
                 this.set_applet_label('');
                 // this.clear_action.actor.hide();
             }
-            this.menu_label.label.set_text(stringify(count));
             this._notificationbin.queue_relayout();
         }
         catch (e) {
