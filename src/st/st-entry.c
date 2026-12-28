@@ -667,6 +667,26 @@ clutter_text_button_press_event (ClutterActor       *actor,
 }
 
 
+/* Ctrl+U deletes from the cursor to the start of the text */
+static gboolean
+st_entry_delete_to_start_key_press (ClutterText     *text,
+                                    ClutterKeyEvent *event)
+{
+  if (!(event->modifier_state & CLUTTER_CONTROL_MASK)
+      || (event->keyval != CLUTTER_KEY_u && event->keyval != CLUTTER_KEY_U))
+    {
+      return FALSE;
+    }
+
+  if (clutter_text_get_editable (text))
+    {
+      clutter_text_set_selection (text, 0, clutter_text_get_cursor_position (text));
+      clutter_text_delete_selection (text);
+    }
+
+  return TRUE;
+}
+
 static gboolean
 st_entry_key_press_event (ClutterActor    *actor,
                           ClutterKeyEvent *event)
@@ -732,6 +752,11 @@ st_entry_key_press_event (ClutterActor    *actor,
           clutter_text_delete_selection ((ClutterText *) priv->entry);
         }
 
+      return TRUE;
+    }
+
+  if (st_entry_delete_to_start_key_press ((ClutterText *) priv->entry, event))
+    {
       return TRUE;
     }
 
