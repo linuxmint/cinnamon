@@ -19,6 +19,8 @@ const {
     FLASH_INTERVAL,
     FLASH_MAX_COUNT,
     MAX_BUTTON_WIDTH,
+    MIN_BUTTON_WIDTH,
+    MIN_BUTTON_HEIGHT_RATIO,
     BUTTON_BOX_ANIMATION_TIME,
     RESERVE_KEYS,
     TitleDisplay
@@ -394,7 +396,9 @@ var AppGroup = class AppGroup {
                 const iconWidth = this.iconSize ? this.iconSize * global.ui_scale : iconNaturalSize;
                 alloc.natural_size = iconWidth + 6 * global.ui_scale;
             }
-            alloc.min_size = alloc.natural_size;
+            // Buttons shrink to fit the panel down to a minimum width (icon only buttons are already
+            // smaller than that), and the list scrolls beyond it.
+            alloc.min_size = Math.min(alloc.natural_size, MIN_BUTTON_WIDTH * global.ui_scale);
         } else {
             alloc.natural_size = this.state.trigger('getPanelHeight');
             alloc.min_size = 1 * global.ui_scale;
@@ -405,7 +409,9 @@ var AppGroup = class AppGroup {
         let [iconMinSize, iconNaturalSize] = this.iconBox.get_preferred_height(forWidth);
         let [labelMinSize, labelNaturalSize] = this.label.get_preferred_height(forWidth);
         alloc.natural_size = Math.max(iconNaturalSize, labelNaturalSize);
-        alloc.min_size = alloc.natural_size;
+        // Buttons shrink to fit the panel down to a fraction of their natural height, and the list
+        // scrolls beyond it.
+        alloc.min_size = Math.ceil(alloc.natural_size * MIN_BUTTON_HEIGHT_RATIO);
     }
 
     allocate(actor, box) {
