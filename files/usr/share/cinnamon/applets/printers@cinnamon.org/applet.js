@@ -299,12 +299,16 @@ class CinnamonPrintersApplet extends Applet.TextIconApplet {
             case 'PrinterAdded':
             case 'PrinterModified':
             case 'PrinterRestarted':
-            case 'PrinterStopped':
             case 'PrinterShutdown':
             case 'PrinterStateChanged':
             case 'PrinterFinishingsChanged':
             case 'PrinterMediaChanged':
-                changed = this._onPrinterUpdate(values);
+                changed = this._onPrinterUpdate(values, true);
+                break;
+            case 'PrinterStopped':
+                // cupsd stops a printer while deleting it, so this can
+                // follow PrinterDeleted.
+                changed = this._onPrinterUpdate(values, false);
                 break;
             case 'PrinterDeleted':
                 changed = this._onPrinterDeleted(values);
@@ -337,12 +341,15 @@ class CinnamonPrintersApplet extends Applet.TextIconApplet {
         }
     }
 
-    _onPrinterUpdate(values) {
+    _onPrinterUpdate(values, create) {
         const [text, uri, name, state, stateReasons, accepting] = values;
         if (!name)
             return false;
 
-        const printer = this._getOrCreatePrinter(name);
+        const printer = create ? this._getOrCreatePrinter(name) : this._printers.get(name);
+        if (!printer)
+            return false;
+
         return this._updatePrinterState(printer, uri, state, stateReasons, accepting);
     }
 
