@@ -2884,6 +2884,10 @@ var PopupMenuManager = class PopupMenuManager {
         if (!this.grabbed || menu == this._activeMenu)
             return false;
 
+        if (this._activeMenu && this._activeMenu.sourceActor &&
+            this._activeMenu.sourceActor === menu.sourceActor)
+            return false;
+
         if (this._activeMenu && this._activeMenu.isChildMenu(menu))
             return false;
 
