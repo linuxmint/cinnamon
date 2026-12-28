@@ -286,6 +286,7 @@ class GroupedWindowListApplet extends Applet.Applet {
         this.signals.connect(global.display, 'window-skip-taskbar-changed', (...args) => this.onWindowSkipTaskbarChanged(...args));
         this.signals.connect(global.display, 'window-marked-urgent', (...args) => this.updateAttentionState(...args));
         this.signals.connect(global.display, 'window-demands-attention', (...args) => this.updateAttentionState(...args));
+        this.signals.connect(global.display, 'notify::focus-window', () => this.onTransientFocus());
         this.signals.connect(global.display, 'window-created', (...args) => this.onWindowCreated(...args));
         this.signals.connect(global.settings, 'changed::panel-edit-mode', (...args) => this.on_panel_edit_mode_changed(...args));
         this.signals.connect(Main.themeManager, 'theme-set', (...args) => this.refreshCurrentWorkspace(...args));
@@ -597,6 +598,22 @@ class GroupedWindowListApplet extends Applet.Applet {
         this.workspaces.forEach(
             workspace => workspace.updateAttentionState(display, window)
         );
+    }
+
+    onTransientFocus() {
+        // A dialog without its own button can gain focus without changing
+        // its parent's appears-focused property. Keep the group's lastFocused in sync.
+        let window = global.display.focus_window;
+        if (!window?.is_skip_taskbar()) return;
+
+        while (window && window.is_skip_taskbar()) {
+            window = window.get_transient_for();
+        }
+        if (!window) return;
+
+        const workspace = this.getCurrentWorkspace();
+        const group = workspace?.appGroups.find(g => g.groupState.metaWindows.includes(window));
+        if (group) group.onFocusWindowChange(window);
     }
 
     onWindowCreated(display, window) {

@@ -51,7 +51,8 @@ const getFocusState = function(metaWindow) {
         return false;
     }
 
-    if (metaWindow.appears_focused) {
+    // An attached dialog can leave appears_focused set after another window takes focus.
+    if (metaWindow.has_focus()) {
         return true;
     }
 
@@ -821,7 +822,7 @@ var AppGroup = class AppGroup {
                 }
                 return;
             }
-            if (win.appears_focused) {
+            if (getFocusState(win)) {
                 win.minimize();
             } else {
                 Main.activateWindow(win, global.get_current_time());
@@ -839,7 +840,7 @@ var AppGroup = class AppGroup {
                         this.groupState.lastFocused &&
                         this.groupState.metaWindows[i] === this.groupState.lastFocused
                     ) {
-                        if (this.groupState.metaWindows[i].appears_focused) {
+                        if (getFocusState(this.groupState.metaWindows[i])) {
                             this.state.trigger("cycleWindows", null, this.actor._delegate);
                         } else {
                             handleMinimizeToggle(this.groupState.metaWindows[i]);
@@ -926,7 +927,7 @@ var AppGroup = class AppGroup {
     }
 
     windowHandle() {
-        if (this.groupState.lastFocused.appears_focused) {
+        if (getFocusState(this.groupState.lastFocused)) {
             if (this.groupState.metaWindows.length > 1) {
                 let nextWindow = null;
                 for (let i = 0, max = this.groupState.metaWindows.length - 1; i < max; i++) {
