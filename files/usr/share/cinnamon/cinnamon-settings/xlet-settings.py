@@ -315,8 +315,6 @@ class MainWindow(object):
                             new_opt_data = collections.OrderedDict()
                             opt_data = settings_map[setting][key]
                             for option in opt_data:
-                                if opt_data[option] == "custom":
-                                    continue
                                 new_opt_data[translate(self.uuid, option)] = opt_data[option]
                             settings_map[setting][key] = new_opt_data
                         elif key in "columns":
