@@ -49,4 +49,12 @@ option('use_debian_pam',
     value : false,
     description: 'Use the debian pam file'
 )
-
+option('systemd',
+    type : 'feature',
+    value : 'auto',
+    description: 'Enable systemd support. This overrides systemduserunitdir.'
+)
+option('systemduserunitdir',
+    type : 'string',
+    description: 'Directory for systemd user service files'
+)

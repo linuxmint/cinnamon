@@ -43,9 +43,11 @@ configure_file(
     install_dir: servicedir,
 )
 
-configure_file(
-    input: 'cinnamon-background-daemon.service.in',
-    output: 'cinnamon-background-daemon.service',
-    configuration: background_service_conf,
-    install_dir: systemduserunitdir,
-)
+if systemduserunitdir != ''
+    configure_file(
+        input: 'cinnamon-background-daemon.service.in',
+        output: 'cinnamon-background-daemon.service',
+        configuration: background_service_conf,
+        install_dir: systemduserunitdir,
+    )
+endif

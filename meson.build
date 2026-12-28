@@ -23,11 +23,15 @@ po_dir = join_paths(meson.project_source_root(), 'po')
 
 dbus = dependency('dbus-1')
 servicedir = dbus.get_variable(pkgconfig: 'session_bus_services_dir', pkgconfig_define: ['datadir', datadir])
-systemd = dependency('systemd', required: false)
+
+systemd = dependency('systemd', version: '>= 242', required: get_option('systemd'))
 if systemd.found()
-    systemduserunitdir = systemd.get_variable(pkgconfig: 'systemduserunitdir')
+  systemduserunitdir = systemd.get_variable(
+    pkgconfig: 'systemduserunitdir',
+    pkgconfig_define: ['prefix', get_option('prefix')]
+  )
 else
-    systemduserunitdir = join_paths(prefix, 'lib', 'systemd', 'user')
+  systemduserunitdir = get_option('systemduserunitdir')
 endif
 
 # dependencies
