@@ -1250,9 +1250,11 @@ class CinnamonSoundApplet extends Applet.TextIconApplet {
             this._icon_path = null;
         }
 
-        if (player && (player === true || player._playerStatus == 'Playing') && this.showalbum && path) {
-            // Playing with album art enabled and available - show the art
-            this.setIcon(path, "player-path");
+        if (player && (player === true || player._playerStatus == 'Playing')) {
+            if (this.showalbum && path)
+                this.setIcon(path, "player-path");
+            else
+                this.setIcon("xsi-audio-x-generic", "player");
         } else {
             this._playerIcon = [null, false];
             this.setIcon(this._outputIcon);
