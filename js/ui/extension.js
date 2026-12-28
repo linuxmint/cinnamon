@@ -25,9 +25,7 @@ var State = {
     X11_ONLY: 4
 };
 
-var x11Only = [
-        "systray@cinnamon.org"
-    ]
+var x11Only = [];
 
 // macro for creating extension types
 function _createExtensionType(name, folder, manager, overrides){

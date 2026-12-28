@@ -183,11 +183,6 @@ cinnamon_tray_manager_class_init (CinnamonTrayManagerClass *klass)
 CinnamonTrayManager *
 cinnamon_tray_manager_new (void)
 {
-  if (meta_is_wayland_compositor ())
-    {
-      g_critical ("Cinnamon's TrayManager is not available in a Wayland session!");
-    }
-
   return g_object_new (CINNAMON_TYPE_TRAY_MANAGER, NULL);
 }
 

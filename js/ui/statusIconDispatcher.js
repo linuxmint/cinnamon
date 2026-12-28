@@ -29,10 +29,6 @@ function StatusIconDispatcher() {
 
 StatusIconDispatcher.prototype = {
     _init: function() {
-        if (Meta.is_wayland_compositor()) {
-            return;
-        }
-
         this._traymanager = new Cinnamon.TrayManager();
         this._traymanager.connect('tray-icon-added', Lang.bind(this, this._onTrayIconAdded));
         this._traymanager.connect('tray-icon-removed', Lang.bind(this, this._onTrayIconRemoved));
@@ -41,7 +37,9 @@ StatusIconDispatcher.prototype = {
         // app-indicators, so that applications fall back to normal
         // status icons
         // http://bugzilla.gnome.org/show_bug.cgi=id=621382
-        Util.killall('indicator-application-service');
+        if (!Meta.is_wayland_compositor()) {
+            Util.killall('indicator-application-service');
+        }
     },
     
     redisplay: function() {
