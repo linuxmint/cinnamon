@@ -10,8 +10,9 @@ import zipfile
 import shutil
 import datetime
 import copy
+import threading
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
 import requests
 
@@ -196,6 +197,7 @@ class Harvester:
         self.meta_map = {}
         self.index_cache = {}
         self._previous_index = {}
+        self._thumb_worker = threading.local()
 
         self.cache_folder = os.path.join(GLib.get_user_cache_dir(), 'cinnamon', 'spices', self.spice_type)
 
@@ -398,7 +400,7 @@ class Harvester:
                 debug(f"Submitting thumb_job for {uuid}")
                 futures.append(tpe.submit(self._download_thumb, copy.copy(uuid), copy.deepcopy(item)))
 
-            for done, future in enumerate(futures, start=1):
+            for done, future in enumerate(as_completed(futures), start=1):
                 future.result()
                 if progress_callback is not None:
                     progress_callback(done, 1, total)
@@ -419,10 +421,15 @@ class Harvester:
 
         debug(f"Downloading thumbnail for {uuid}: {paths.thumb_download_url}")
 
+        # Reuse HTTPS connections within this refresh without sharing a mutable
+        # Session between workers. Cache hits don't need a session.
+        if not hasattr(self._thumb_worker, "session"):
+            self._thumb_worker.session = requests.Session()
+
         try:
-            r = requests.get(paths.thumb_download_url,
-                             timeout=TIMEOUT_DOWNLOAD_THUMB,
-                             params={"time": get_current_timestamp()})
+            r = self._thumb_worker.session.get(paths.thumb_download_url,
+                                               timeout=TIMEOUT_DOWNLOAD_THUMB,
+                                               params={"time": get_current_timestamp()})
             r.raise_for_status()
         except (requests.RequestException, OSError) as e:
             warn(f"Could not get thumbnail for {uuid}: {e}")
