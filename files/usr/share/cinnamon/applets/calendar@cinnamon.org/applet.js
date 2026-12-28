@@ -181,6 +181,16 @@ class CinnamonCalendarApplet extends Applet.Applet {
             );
             this.go_home_button.add_actor(this._date);
 
+            // Hijri date
+            this._hijriDate = new St.Label(
+                {
+                    style_class: "calendar-today-date-label",
+                    visible: false
+                }
+            );
+            this.go_home_button.add_actor(this._hijriDate);
+            this._hijriFormatter = null;
+
             this._calendar = new Calendar.Calendar(this.settings, this.events_manager);
             this._calendar.connect("selected-date-changed", Lang.bind(this, this._updateClockAndDate));
             calbox.add_actor(this._calendar.actor);
@@ -195,6 +205,7 @@ class CinnamonCalendarApplet extends Applet.Applet {
             this.menu.addMenuItem(item);
 
             this.settings.bind("show-events", "show_events", this._onSettingsChanged);
+            this.settings.bind("show-hijri-date", "show_hijri_date", this._onSettingsChanged);
             this.settings.bind("use-custom-format", "use_custom_format", this._onSettingsChanged);
             this.settings.bind("custom-format", "custom_format", this._onSettingsChanged);
             this.settings.bind("custom-tooltip-format", "custom_tooltip_format", this._onSettingsChanged);
@@ -365,9 +376,33 @@ class CinnamonCalendarApplet extends Applet.Applet {
 
         this._day.set_text(dayFormatted);
         this._date.set_text(dateFormattedShort);
+        this._updateHijriDate();
         this.set_applet_tooltip(dateFormattedTooltip);
 
         this.events_manager.select_date(this._calendar.getSelectedDate());
+    }
+
+    _updateHijriDate() {
+        let hijriText = "";
+
+        if (this.show_hijri_date) {
+            try {
+                if (this._hijriFormatter === null) {
+                    this._hijriFormatter = new Intl.DateTimeFormat(undefined, {
+                        calendar: "islamic-umalqura",
+                        day: "numeric",
+                        month: "long",
+                        year: "numeric"
+                    });
+                }
+                hijriText = this._hijriFormatter.format(new Date());
+            } catch (e) {
+                global.logError("Calendar applet: unable to format the Hijri date: " + e);
+            }
+        }
+
+        this._hijriDate.set_text(hijriText);
+        this._hijriDate.visible = hijriText !== "";
     }
 
     on_applet_added_to_panel() {
