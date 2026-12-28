@@ -16,6 +16,10 @@ const SignalManager = imports.misc.signalManager;
 
 const PANEL_EDIT_MODE_KEY = "panel-edit-mode";
 
+// A hidden row costs no style, layout or paint, so opening the menu costs one page
+// instead of the whole list. A page is taller than any screen.
+const ROWS_PER_PAGE = 40;
+
 class CinnamonNotificationsApplet extends Applet.TextIconApplet {
     constructor(metadata, orientation, panel_height, instanceId) {
         super(orientation, panel_height, instanceId);
@@ -41,6 +45,8 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
 
         // Lists
         this.notifications = [];    // The list of notifications, in order from oldest to newest.
+        this._visibleRows = ROWS_PER_PAGE;
+        this._nextPageId = 0;
 
         // Events
         this.signals = new SignalManager.SignalManager(null);
@@ -74,6 +80,10 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
 
     on_applet_removed_from_panel () {
         this._stop_blinking();
+        if (this._nextPageId > 0) {
+            Mainloop.source_remove(this._nextPageId);
+            this._nextPageId = 0;
+        }
         Main.keybindingManager.removeXletHotKey(this, "notification-open");
         Main.keybindingManager.removeXletHotKey(this, "notification-clear");
 
@@ -140,6 +150,20 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
         vscroll.connect('scroll-stop', Lang.bind(this, function() {
             this.menu.passEvents = false;
         }));
+
+        // Show the next page of rows when the scroll position gets near the end. 'changed'
+        // covers a screen that one page does not fill.
+        let adjustment = vscroll.adjustment;
+        adjustment.connect('notify::value', () => this._queueNextPage());
+        adjustment.connect('changed', () => this._queueNextPage());
+        this.menu.connect('menu-animated-closed', () => {
+            this._visibleRows = ROWS_PER_PAGE;
+            this._paginate();
+            // A position past the first page would load the next one on reopen.
+            adjustment.value = 0;
+        });
+        // The tray takes a row out of the list to show it as a banner.
+        this._notificationbin.connect('actor-removed', (bin, actor) => actor.show());
 
         // Alternative tray icons.
         this._crit_icon = new St.Icon({icon_name: 'critical-notif', icon_type: St.IconType.SYMBOLIC, reactive: true, track_hover: true, style_class: 'system-status-icon' });
@@ -233,6 +257,7 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
                 this.clear_action.actor.show();
                 this.set_applet_label(count.toString());
                 this._reorderNotifications();
+                this._paginate();
                 // Find max urgency and derive list icon.
                 let max_urgency = -1;
                 for (let i = 0; i < count; i++) {
@@ -355,6 +380,36 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
         // Anything past what we placed is a child we no longer track.
         for (let i = bin.get_n_children() - 1; i >= placed; i--)
             bin.remove_child(bin.get_child_at_index(i));
+    }
+
+    _paginate() {
+        let index = 0;
+        for (let row = this._notificationbin.get_first_child(); row !== null; row = row.get_next_sibling()) {
+            let visible = index++ < this._visibleRows;
+            if (row.visible !== visible)
+                row.visible = visible;
+        }
+    }
+
+    _queueNextPage() {
+        if (this._nextPageId > 0 || !this._isNearListEnd())
+            return;
+        // Not from the handler itself: it can run while the list is being allocated.
+        this._nextPageId = Mainloop.idle_add(() => {
+            this._nextPageId = 0;
+            if (this._isNearListEnd()) {
+                this._visibleRows += ROWS_PER_PAGE;
+                this._paginate();
+            }
+            return false;
+        });
+    }
+
+    _isNearListEnd() {
+        let {value, upper, page_size} = this.scrollview.get_vscroll_bar().adjustment;
+        return this.menu.isOpen && page_size > 0 &&
+            this._notificationbin.get_n_children() > this._visibleRows &&
+            value + 2 * page_size >= upper;
     }
 
     _show_hide_tray() { // Show or hide the notification tray.
