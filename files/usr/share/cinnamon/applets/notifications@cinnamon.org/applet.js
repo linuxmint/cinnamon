@@ -1,10 +1,12 @@
 const Applet = imports.ui.applet;
+const Clutter = imports.gi.Clutter;
 const Main = imports.ui.main;
 const Gtk = imports.gi.Gtk;
 const Gio = imports.gi.Gio;
 const PopupMenu = imports.ui.popupMenu;
 const St = imports.gi.St;
 const Mainloop = imports.mainloop;
+const Placeholder = imports.ui.placeholder;
 const Urgency = imports.ui.messageTray.Urgency;
 const MessageTray = imports.ui.messageTray;
 const NotificationDestroyedReason = imports.ui.messageTray.NotificationDestroyedReason;
@@ -36,7 +38,11 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
         this._orientation = orientation;
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this.menu = new Applet.AppletPopupMenu(this, orientation);
+        this.menu.setCustomStyleClass('notification-applet');
         this.menuManager.addMenu(this.menu);
+
+        this._applet_context_menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        this._applet_context_menu.addSettingsAction(_("Notification Settings"), 'notifications');
 
         // Lists
         this.notifications = [];    // The list of notifications, in order from oldest to newest.
@@ -109,15 +115,28 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
         this._maincontainer = new St.BoxLayout({name: 'traycontainer', vertical: true});
         this._notificationbin = new St.BoxLayout({vertical:true});
 
-        // Setup the tray icon.
-        this.clear_action = new PopupMenu.PopupMenuItem(_("Clear notifications"));
-        this.clear_action.connect('activate', this._clear_all.bind(this));
-        this.clear_action.actor.hide();
+        this.placeHolder = new Placeholder.Placeholder({
+            icon_name:'xsi-notifications-disabled-symbolic',
+            title: _("No Notifications"),
+        });
+        this.menu.box.add_child(this.placeHolder);
 
-        this.menu.addMenuItem(this.clear_action);
-        this.menu.addMenuItem(this.clear_separator);
+        this.clearBox = new St.BoxLayout({
+            style_class: 'clear-notification-box',
+            x_align: Clutter.ActorAlign.END,
+        });
+        const button = new St.Button({
+            style_class: 'button',
+            label: _("Clear"),
+            can_focus: true,
+        });
+        button.connect('clicked', this._clear_all.bind(this));
+        this.clearBox.add_child(button);
+        this.clearBox.hide();
+
         this.menu.addActor(this._maincontainer);
-       
+        this.menu.addActor(this.clearBox);
+
         this.scrollview = new St.ScrollView({ x_fill: true, y_fill: true, y_align: St.Align.START, style_class: "vfade"});
         this._maincontainer.add(this.scrollview);
         this.scrollview.add_actor(this._notificationbin);
@@ -137,25 +156,21 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
         this._alt_crit_icon = new St.Icon({icon_name: 'alt-critical-notif', icon_type: St.IconType.SYMBOLIC, reactive: true, track_hover: true, style_class: 'system-status-icon' });
 
         this._on_panel_edit_mode_changed();
-
-        this.settingsMenuItem = this.menu.addSettingsAction(_("Notification Settings"), 'notifications');
     }
 
     _arrangeDisplay() {
         // Remove menu actors so we can put them back in a different order according to orientation.
         this.menu.box.remove_all_children();
-        
+
         if (this._orientation == St.Side.BOTTOM) {
+            this.menu.box.add_child(this.placeHolder);
             this.menu.addActor(this._maincontainer);
-            this.menu.addActor(this.clear_separator.actor);
-            this.menu.addActor(this.clear_action.actor);
+            this.menu.addActor(this.clearBox);
         } else {
-            this.menu.addActor(this.clear_action.actor);
-            this.menu.addActor(this.clear_separator.actor);
+            this.menu.addActor(this.clearBox);
+            this.menu.box.add_child(this.placeHolder);
             this.menu.addActor(this._maincontainer);
         }
-
-        this.menu.addActor(this.settingsMenuItem.actor);
     }
 
     _notification_added (mtray, notification) { // Notification event handler.
@@ -219,7 +234,8 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
             let count = this.notifications.length;
             if (count > 0) {    // There are notifications.
                 this.actor.show();
-                this.clear_action.actor.show();
+                this.placeHolder.hide();
+                this.clearBox.show();
                 this.set_applet_label(count.toString());
                 this._reorderNotifications();
                 // Find max urgency and derive list icon.
@@ -250,7 +266,8 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
                 this._stop_blinking();
                 this.set_applet_label('');
                 this.set_applet_icon_symbolic_name("empty-notif");
-                this.clear_action.actor.hide();
+                this.placeHolder.show();
+                this.clearBox.hide();
                 if (!this.showEmptyTray) {
                     this.actor.hide();
                 }
@@ -258,7 +275,6 @@ class CinnamonNotificationsApplet extends Applet.TextIconApplet {
 
             if (!this.showNotificationCount) {  // Don't show notification count
                 this.set_applet_label('');
-                // this.clear_action.actor.hide();
             }
             this._notificationbin.queue_relayout();
         }
