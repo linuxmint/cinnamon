@@ -132,9 +132,8 @@ class AspectWidget(SettingsWidget):
         self.refresh()
 
     def refresh(self):
-        spanned = self.module.spanned()
         item = self.module.effective_item()
-        if spanned or item is None:
+        if item is None:
             return
         self._updating = True
         self.combo.set_active_id(item.props.picture_options)
@@ -377,14 +376,13 @@ class MonitorPage(Gtk.Box):
         self.pack_start(self._picker_separator, False, False, 0)
 
         rows = _row_list()
-        self._aspect_row = _add_row(rows, self._aspect_widget)
+        _add_row(rows, self._aspect_widget)
         _add_row(rows, self._colors_widget)
         self._slideshow_row = _add_row(rows, self._slideshow_switch)
         self.pack_start(rows, False, False, 0)
 
         self.show_all()
-        for gated in (self.mainbox, self._picker_separator,
-                      self._aspect_row, self._slideshow_row):
+        for gated in (self.mainbox, self._picker_separator, self._slideshow_row):
             gated.set_no_show_all(True)
 
         self.set_item(item)
@@ -414,7 +412,6 @@ class MonitorPage(Gtk.Box):
         self.icon_view.stop_loading()
 
     def _on_placement_notify(self, item, pspec):
-        self._aspect_row.set_visible(not self.spanned())
         self._aspect_widget.refresh()
         self.update_picker_visibility()
 
@@ -434,7 +431,6 @@ class MonitorPage(Gtk.Box):
         self.icon_view.set_pending_selection(self.current_uri())
 
     def refresh(self):
-        self._aspect_row.set_visible(not self.spanned())
         self._aspect_widget.refresh()
         self._colors_widget.refresh()
         self._slideshow_switch.refresh()
