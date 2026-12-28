@@ -699,13 +699,23 @@ var AppGroup = class AppGroup {
     }
 
     onDragBegin() {
-        // Keep the drag actor contained within the applet area
+        // Keep the drag actor contained within the applet area.
+        //
+        // Pin the locked axis to the button's centre, not its leading edge. DND resolves
+        // the drop target via get_actor_at_pos() using these overrides, and an actor's
+        // leading edge is exclusive, so a coordinate equal to the panel's transformed
+        // origin picks whatever is behind the panel instead. The applet is then never
+        // found as a drop target, handleDragOver() never runs, and the drag is cancelled
+        // rather than dropped. Whether Math.round() of the edge falls inside depends on
+        // the panel's sub-pixel origin, hence the resolution- and position-dependent
+        // reports in #12454 and #13109. The centre is always inside.
         let [x, y] = this.actor.get_transformed_position();
+        let [width, height] = this.actor.get_transformed_size();
         if (this.state.isHorizontal) {
-            this._draggable._overrideY = Math.round(y);
+            this._draggable._overrideY = Math.round(y + height / 2);
             this._draggable._overrideX = null;
         } else {
-            this._draggable._overrideX = Math.round(x);
+            this._draggable._overrideX = Math.round(x + width / 2);
             this._draggable._overrideY = null;
         }
 
