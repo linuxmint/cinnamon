@@ -2038,7 +2038,9 @@ var PopupMenu = class PopupMenu extends PopupMenuBase {
                 // now we calculate the x position based on the orientation
                 if (this._orientation === St.Side.BOTTOM || (y2 - sourceBox.y2) < natHeight) {
                     this.sideFlipped = true;
-                    yPos = y2 - natHeight;
+                    // Children are allocated at floored offsets. Floor the height too,
+                    // or the items shake by a pixel while a submenu is animating.
+                    yPos = y2 - Math.floor(natHeight);
                 }
                 else {
                     this.sideFlipped = false;
@@ -2052,7 +2054,7 @@ var PopupMenu = class PopupMenu extends PopupMenuBase {
 
                 // we don't want to go off the screen so we adjust if needed
                 if (yPos < y1) yPos = y1;
-                else if (yPos + natHeight > y2) yPos = y2 - natHeight;
+                else if (yPos + natHeight > y2) yPos = y2 - Math.floor(natHeight);
 
                 // now we calculate the x position based on the orientation
                 // if the menu opens to the right, we also need to make sure we have room for it on that side
@@ -2091,13 +2093,17 @@ var PopupMenu = class PopupMenu extends PopupMenuBase {
 
         this._repositionLater = Meta.later_add(Meta.LaterType.BEFORE_REDRAW, () => {
             this._repositionLater = 0;
-
-            if (!this.animating && !this.sourceActor.is_finalized() && this.sourceActor.get_stage() != null) {
-                let [xPos, yPos] = this._calculatePosition();
-                this.actor.set_position(xPos, yPos);
-            }
+            this._reposition();
             return false;
         });
+    }
+
+    _reposition() {
+        if (this.animating || this.sourceActor.is_finalized() || this.sourceActor.get_stage() == null)
+            return;
+
+        let [xPos, yPos] = this._calculatePosition();
+        this.actor.set_position(xPos, yPos);
     }
 
     destroy() {
@@ -2193,7 +2199,17 @@ var PopupSubMenu = class PopupSubMenu extends PopupMenuBase {
         this.actor._delegate = this;
         this.actor.clip_to_allocation = true;
         this._signals.connect(this.actor, 'key-press-event', Lang.bind(this, this._onKeyPressEvent));
+        this._signals.connect(this.actor, 'notify::natural-height', () => this._repositionTopMenu());
+        this._signals.connect(this.actor, 'notify::visible', () => this._repositionTopMenu());
         this.actor.hide();
+    }
+
+    // The top menu only follows its own allocation on the next frame. Move it
+    // in the same frame as the submenu's size, so the other items stay still.
+    _repositionTopMenu() {
+        let topMenu = this._getTopMenu();
+        if (topMenu && topMenu.isOpen)
+            topMenu._reposition();
     }
 
     _getTopMenu() {
