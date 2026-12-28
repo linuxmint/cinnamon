@@ -34,6 +34,8 @@ def list_directory_images(path, mime_types):
     try:
         if os.path.isdir(path):
             for name in sorted(os.listdir(path)):
+                if name.startswith("."):
+                    continue
                 full = os.path.join(path, name)
                 if not os.path.isfile(full):
                     continue

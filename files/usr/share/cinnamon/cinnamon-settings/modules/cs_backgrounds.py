@@ -575,7 +575,7 @@ class MonitorPage(Gtk.Box):
             picture_list = []
             if path is not None and os.path.exists(path):
                 if type == BACKGROUND_COLLECTION_TYPE_DIRECTORY:
-                    files = os.listdir(path)
+                    files = [f for f in os.listdir(path) if not f.startswith(".")]
                     files.sort()
                     for i in files:
                         picture_list.append({"filename": os.path.join(path, i)})
