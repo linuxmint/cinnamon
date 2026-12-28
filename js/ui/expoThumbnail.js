@@ -226,7 +226,7 @@ var ExpoWindowClone = GObject.registerClass({
 
     vfunc_button_press_event(event) {
         this._lastButtonPressTime = event.time;
-        return Clutter.EVENT_PROPAGATE;
+        return Clutter.EVENT_STOP;
     }
 
     vfunc_button_release_event(event) {
@@ -330,19 +330,6 @@ var ExpoWorkspaceThumbnail = GObject.registerClass({
         this.connect('destroy', this.onDestroy.bind(this));
 
         this._lastButtonPressTimeStamp = 0;
-
-        // Connected before makeDraggable so this handler fires first. If the
-        // click originated from a window clone, inhibit workspace drag so the
-        // window clone's own DnD handles it instead.
-        this.connect('button-press-event', (actor, event) => {
-            if (!this.windows)
-                return Clutter.EVENT_PROPAGATE;
-            let source = event.get_source();
-            this._draggable.inhibit = this.windows.some(
-                w => w === source || w.contains(source)
-            );
-            return Clutter.EVENT_PROPAGATE;
-        });
 
         this._draggable = DND.makeDraggable(this);
         this._draggable.connect('drag-begin', () => {
