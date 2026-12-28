@@ -346,9 +346,23 @@ class UnlockDialog extends St.BoxLayout {
         this._passwordEntry.password_visible = false;
     }
 
-    addCharacter(unichar) {
-        // Add a character to the password entry (for forwarding the first keypress)
-        this._passwordEntry.clutter_text.insert_unichar(unichar);
+    handleEarlyKeyPress(event) {
+        if (!this.visible || this._passwordEntry.visible)
+            return false;
+
+        let text = this._passwordEntry.clutter_text;
+        let unichar = event.get_key_unicode();
+        if (GLib.unichar_isprint(unichar)) {
+            text.insert_unichar(unichar);
+            return true;
+        }
+
+        if (event.get_key_symbol() === Clutter.KEY_BackSpace) {
+            text.delete_chars(1);
+            return true;
+        }
+
+        return false;
     }
 
     _startIdleWatch() {
