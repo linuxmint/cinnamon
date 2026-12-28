@@ -57,8 +57,11 @@ $applet_padding: 6px;
 
 // notification applet
 
-.notification-applet-padding {
-  padding: $base_margin 0 $base_margin $base_margin;
+.notification-applet {
+
+  .placeholder { padding: 30px 60px; }
+  .clear-notification-box { padding: $base_padding; }
+  .notification-applet-padding { padding: $base_margin 0 $base_margin $base_margin }
 }
 
 // panel launchers
