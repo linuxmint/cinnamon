@@ -342,10 +342,13 @@ cinnamon_app_create_icon_texture_for_window (CinnamonApp   *app,
     {
       if (cinnamon_appimage_window_is_appimage (for_window))
         {
-          ClutterActor *appimage_icon = cinnamon_appimage_create_icon (for_window, size);
+          if (app->info == NULL)
+            {
+              ClutterActor *appimage_icon = cinnamon_appimage_create_icon (for_window, size);
 
-          if (appimage_icon != NULL)
-            return appimage_icon;
+              if (appimage_icon != NULL)
+                return appimage_icon;
+            }
         }
       else
         {

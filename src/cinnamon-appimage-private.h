@@ -12,6 +12,13 @@ G_BEGIN_DECLS
  * set and runs an executable from inside the bundle. */
 gboolean     cinnamon_appimage_window_is_appimage (MetaWindow *window);
 
+/* Canonicalized path to the AppImage file from APPIMAGE, or NULL. */
+const gchar *cinnamon_appimage_get_path           (MetaWindow *window);
+
+/* Whether a desktop entry's Exec= commandline launches the given AppImage path. */
+gboolean     cinnamon_appimage_commandline_matches (const gchar *commandline,
+                                                    const gchar *appimage_path);
+
 /* Name= from the .desktop file in the root of the bundle, or NULL. */
 const gchar *cinnamon_appimage_get_name           (MetaWindow *window);
 

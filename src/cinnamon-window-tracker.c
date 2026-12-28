@@ -13,6 +13,7 @@
 #include <meta/meta-startup-notification.h>
 
 #include "cinnamon-app-private.h"
+#include "cinnamon-app-system-private.h"
 #include "cinnamon-appimage-private.h"
 #include "cinnamon-global-private.h"
 #include "st.h"
@@ -509,6 +510,132 @@ get_app_for_sandboxed_window (MetaWindow *window)
   return result;
 }
 
+static CinnamonApp *
+get_app_from_startup_notification (CinnamonWindowTracker *tracker,
+                                   MetaWindow            *window)
+{
+  const char *startup_id;
+  GSList *iter, *sequences;
+
+  startup_id = meta_window_get_startup_id (window);
+  if (startup_id == NULL)
+    return NULL;
+
+  sequences = cinnamon_window_tracker_get_startup_sequences (tracker);
+  for (iter = sequences; iter != NULL; iter = iter->next)
+    {
+      MetaStartupSequence *sequence = iter->data;
+      const char *id = meta_startup_sequence_get_id (sequence);
+      CinnamonApp *app;
+
+      if (strcmp (id, startup_id) != 0)
+        continue;
+
+      app = meta_startup_sequence_get_app (sequence);
+      if (app != NULL)
+        return g_object_ref (app);
+    }
+
+  return NULL;
+}
+
+static CinnamonApp *
+get_app_for_appimage_window (CinnamonWindowTracker *tracker,
+                             MetaWindow            *window)
+{
+  const gchar *appimage_path;
+  CinnamonAppSystem *appsys;
+  GSList *matches;
+  GSList *candidates = NULL;
+  GSList *iter;
+  CinnamonApp *result = NULL;
+
+  appimage_path = cinnamon_appimage_get_path (window);
+  if (appimage_path == NULL)
+    return NULL;
+
+  appsys = cinnamon_app_system_get_default ();
+  matches = _cinnamon_app_system_lookup_apps_for_appimage (appsys, appimage_path);
+  if (matches == NULL)
+    return NULL;
+
+  if (matches->next == NULL)
+    {
+      result = g_object_ref (matches->data);
+      g_slist_free (matches);
+      return result;
+    }
+
+  /* Multiple desktop entries launch this AppImage: prefer the one that
+   * initiated the launch via startup notification. */
+  result = get_app_from_startup_notification (tracker, window);
+  if (result != NULL)
+    {
+      if (g_slist_find (matches, result) != NULL)
+        {
+          g_slist_free (matches);
+          return result;
+        }
+      g_clear_object (&result);
+    }
+
+  /* Prefer visible entries over NoDisplay / deduplicated-hidden entries. */
+  for (iter = matches; iter != NULL; iter = iter->next)
+    {
+      CinnamonApp *app = iter->data;
+
+      if (!cinnamon_app_get_nodisplay (app))
+        candidates = g_slist_prepend (candidates, app);
+    }
+
+  if (candidates == NULL)
+    candidates = g_slist_copy (matches);
+
+  if (candidates->next == NULL)
+    {
+      result = g_object_ref (candidates->data);
+    }
+  else
+    {
+      /* Disambiguate among matching entries (e.g. multiple profiles for the
+       * same AppImage) using GApplication ID or WM_CLASS. */
+      CinnamonApp *hint = get_app_from_gapplication_id (window);
+
+      if (hint != NULL && g_slist_find (candidates, hint) != NULL)
+        {
+          result = hint;
+        }
+      else
+        {
+          g_clear_object (&hint);
+          hint = get_app_from_window_wmclass (window);
+          if (hint != NULL && g_slist_find (candidates, hint) != NULL)
+            result = hint;
+          else
+            g_clear_object (&hint);
+        }
+
+      if (result == NULL)
+        {
+          CinnamonApp *best = candidates->data;
+
+          for (iter = candidates->next; iter != NULL; iter = iter->next)
+            {
+              CinnamonApp *app = iter->data;
+
+              if (g_strcmp0 (cinnamon_app_get_id (app), cinnamon_app_get_id (best)) < 0)
+                best = app;
+            }
+          result = g_object_ref (best);
+        }
+    }
+
+  g_slist_free (candidates);
+  g_slist_free (matches);
+
+  return result;
+}
+
 /**
  * get_app_for_window:
  *
@@ -523,7 +650,6 @@ get_app_for_window (CinnamonWindowTracker    *tracker,
                     MetaWindow            *window)
 {
   CinnamonApp *result = NULL;
-  const char *startup_id;
 
   /* First, we check whether we already know about this window,
    * if so, just return that.
@@ -547,12 +673,24 @@ get_app_for_window (CinnamonWindowTracker    *tracker,
   if (result != NULL)
     return result;
 
-  /* An AppImage is not the application of the same name that may be installed, so it
-   * is never matched to a desktop file. It only joins the other windows of its group.
+  /* An AppImage may be integrated via its own .desktop file, or run standalone
+   * alongside a native installation of the same app. Only match desktop entries
+   * that actually launch this AppImage; otherwise keep it in its own window group.
    */
   if (cinnamon_appimage_window_is_appimage (window))
     {
-      result = get_app_from_window_group (tracker, window);
+      result = get_app_for_appimage_window (tracker, window);
+      if (result == NULL)
+        {
+          CinnamonApp *pid_app = get_app_from_window_pid (tracker, window);
+
+          if (pid_app != NULL && cinnamon_app_is_window_backed (pid_app))
+            result = pid_app;
+          else
+            g_clear_object (&pid_app);
+        }
+      if (result == NULL)
+        result = get_app_from_window_group (tracker, window);
       if (result == NULL)
         result = _cinnamon_app_new_for_window (window);
 
@@ -578,27 +716,7 @@ get_app_for_window (CinnamonWindowTracker    *tracker,
     return result;
 
   /* Now we check whether we have a match through startup-notification */
-  startup_id = meta_window_get_startup_id (window);
-  if (startup_id)
-    {
-      GSList *iter, *sequences;
-
-      sequences = cinnamon_window_tracker_get_startup_sequences (tracker);
-      for (iter = sequences; iter; iter = iter->next)
-        {
-          MetaStartupSequence *sequence = iter->data;
-          const char *id = meta_startup_sequence_get_id (sequence);
-          if (strcmp (id, startup_id) != 0)
-            continue;
-
-          result = meta_startup_sequence_get_app (sequence);
-          if (result)
-            {
-              result = g_object_ref (result);
-              break;
-            }
-        }
-    }
+  result = get_app_from_startup_notification (tracker, window);
 
   /* If we didn't get a startup-notification match, see if we matched
    * any other windows in the group.

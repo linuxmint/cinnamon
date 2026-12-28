@@ -12,6 +12,7 @@
 
 #include "cinnamon-app-private.h"
 #include "cinnamon-app-system-private.h"
+#include "cinnamon-appimage-private.h"
 #include "cinnamon-global.h"
 #include "cinnamon-util.h"
 
@@ -991,6 +992,39 @@ cinnamon_app_system_get_all (CinnamonAppSystem  *self)
       if (!gmenu_desktopappinfo_get_nodisplay (cinnamon_app_get_app_info (app)))
         result = g_slist_prepend (result, app);
     }
+  return result;
+}
+
+GSList *
+_cinnamon_app_system_lookup_apps_for_appimage (CinnamonAppSystem *self,
+                                               const char        *appimage_path)
+{
+  GSList *result = NULL;
+  GHashTableIter iter;
+  gpointer key, value;
+
+  if (appimage_path == NULL)
+    return NULL;
+
+  g_hash_table_iter_init (&iter, self->priv->id_to_app);
+  while (g_hash_table_iter_next (&iter, &key, &value))
+    {
+      CinnamonApp *app = value;
+      GMenuDesktopAppInfo *info;
+      const char *commandline;
+
+      if (cinnamon_app_get_is_flatpak (app))
+        continue;
+
+      info = cinnamon_app_get_app_info (app);
+      if (info == NULL)
+        continue;
+
+      commandline = g_app_info_get_commandline (G_APP_INFO (info));
+      if (cinnamon_appimage_commandline_matches (commandline, appimage_path))
+        result = g_slist_prepend (result, app);
+    }
+
   return result;
 }
 
