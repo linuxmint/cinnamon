@@ -3,7 +3,6 @@ const Clutter = imports.gi.Clutter;
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
 const Interfaces = imports.misc.interfaces
-const Lang = imports.lang;
 const LoginManager = imports.misc.loginManager;
 const PowerUtils = imports.misc.powerUtils;
 const St = imports.gi.St;
@@ -333,7 +332,7 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
 
         this.menu.addSettingsAction(_("Power Settings"), 'power');
 
-        this.actor.connect("scroll-event", Lang.bind(this, this._onScrollEvent));
+        this.actor.connect("scroll-event", this._onScrollEvent.bind(this));
 
         this._proxy = null;
 
@@ -341,7 +340,7 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
             () => this._onPanelEditModeChanged());
 
         this.csd_power_watch_id = Gio.bus_watch_name(Gio.BusType.SESSION, "org.cinnamon.SettingsDaemon.Power", 0, (c, name) => {
-            Interfaces.getDBusProxyAsync("org.cinnamon.SettingsDaemon.Power", Lang.bind(this, function (proxy, error) {
+            Interfaces.getDBusProxyAsync("org.cinnamon.SettingsDaemon.Power", (proxy, error) => {
                 Gio.bus_unwatch_name(this.csd_power_watch_id);
                 this.csd_power_watch_id = 0;
 
@@ -362,7 +361,7 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
                 this.settings.bind("showmulti", "showmulti", this._devicesChanged);
 
                 this._devicesChanged();
-            }));
+            });
         }, null);
 
         this._loginManager = LoginManager.getLoginManager();
@@ -593,10 +592,10 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
                 item.setShowDot(true);
             } else {
                 item = new PopupMenu.PopupMenuItem(POWER_PROFILES[profileName]);
-                item.connect("activate", Lang.bind(this, function () {
+                item.connect("activate", () => {
                     this._changeProfile(profileName);
                     this.menu.toggle();
-                }));
+                });
             }
             this.contentSection.addMenuItem(item);
         }
