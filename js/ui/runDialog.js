@@ -17,6 +17,7 @@ const ModalDialog = imports.ui.modalDialog;
 const CinnamonEntry = imports.ui.cinnamonEntry;
 const Util = imports.misc.util;
 const History = imports.misc.history;
+const RunCompletion = imports.misc.runCompletion;
 
 const MAX_FILE_DELETED_BEFORE_INVALID = 10;
 
@@ -32,7 +33,18 @@ const EXEC_ARG_KEY = 'exec-arg';
 const SHOW_COMPLETIONS_KEY = 'run-dialog-show-completions';
 const ALIASES_KEY = 'run-dialog-aliases';
 
+const SMART_COMPLETION_KEY = 'run-dialog-smart-completion';
+const MAX_RESULTS_KEY = 'run-dialog-max-results';
+
 const MAX_COMPLETIONS = 40;
+
+const SUGGESTION_ICON_SIZE = 24;
+const SUGGESTION_DELAY = 150;
+const SUGGESTION_ICONS = {
+    command: 'utilities-terminal-symbolic',
+    directory: 'folder-symbolic',
+    file: 'text-x-generic-symbolic'
+};
 
 const NAVIGATE_TYPE_NONE = 0;
 const NAVIGATE_TYPE_TAB = 1;
@@ -176,6 +188,32 @@ class RunDialog extends ModalDialog.ModalDialog {
         content.add_child(this._completionBox);
         this._completionSelected = 0;
 
+        // Smart completion: live list of applications, commands and paths
+        this._suggestionList = new St.BoxLayout({
+            vertical: true,
+            style_class: 'run-dialog-suggestion-list'
+        });
+        this._suggestionView = new St.ScrollView({
+            style_class: 'run-dialog-suggestions',
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC
+        });
+        this._suggestionView.add_actor(this._suggestionList);
+        this._suggestionView.hide();
+        content.add_child(this._suggestionView);
+
+        this._smart = false;
+        this._suggestions = [];
+        this._suggestionRows = [];
+        this._selected = -1;
+        this._typedText = '';
+        this._settingText = false;
+        this._skipNextRefresh = false;
+        this._refreshTimer = 0;
+        this._appRecords = [];
+        this._commandNames = [];
+        this._maxResults = MAX_COMPLETIONS;
+
         let defaultDescriptionText = _("Press ESC to close");
 
         this._descriptionLabel = new St.Label({
@@ -189,7 +227,11 @@ class RunDialog extends ModalDialog.ModalDialog {
         this._commandError = false;
 
         this._entryText.connect('key-press-event', this._onKeyPress.bind(this));
+        this._entryText.connect('text-changed', this._onTextChanged.bind(this));
         this._entryText.connect('key-release-event', (o, e) => {
+            // Any history change from the key press has happened by now
+            this._skipNextRefresh = false;
+
             let symbol = e.get_key_symbol();
             if ((symbol === Clutter.KEY_Super_L || symbol === Clutter.KEY_Super_R) && Main.isModifierTap(symbol)) {
                 this.close();
@@ -208,6 +250,28 @@ class RunDialog extends ModalDialog.ModalDialog {
      }
 
     _onKeyPress(o, e) {
+        if (this._smart)
+            return this._onKeyPressSmart(o, e);
+        return this._onKeyPressLegacy(o, e);
+    }
+
+    // Runs the entry text, in a terminal when Ctrl is held, and closes the
+    // dialog unless the command failed.
+    _runEntry(text, event) {
+        this.popModal();
+        if (Cinnamon.get_event_state(event) & Clutter.ModifierType.CONTROL_MASK)
+            this._run(text, true);
+        else
+            this._run(text, false);
+        if (!this._commandError)
+            this.close();
+        else {
+            if (!this.pushModal())
+                this.close();
+        }
+    }
+
+    _onKeyPressLegacy(o, e) {
         let symbol = e.get_key_symbol();
         if (symbol === Clutter.KEY_Return || symbol === Clutter.KEY_KP_Enter) {
             if (o.get_text().trim() == "") {
@@ -227,17 +291,7 @@ class RunDialog extends ModalDialog.ModalDialog {
                 return true;
             }
 
-            this.popModal();
-            if (Cinnamon.get_event_state(e) & Clutter.ModifierType.CONTROL_MASK)
-                this._run(o.get_text(), true);
-            else
-                this._run(o.get_text(), false);
-            if (!this._commandError)
-                this.close();
-            else {
-                if (!this.pushModal())
-                    this.close();
-            }
+            this._runEntry(o.get_text(), e);
             return true;
         }
         if (symbol === Clutter.KEY_Escape) {
@@ -397,6 +451,368 @@ class RunDialog extends ModalDialog.ModalDialog {
         this._entryText.set_selection(-1, orig.length);
     }
 
+    /* Smart completion
+     *
+     * While typing, a list of suggestions is shown below the entry: installed
+     * applications and commands from PATH for the first word, files and
+     * folders otherwise. Nothing is selected until the user presses Down or
+     * Tab, so Enter runs what was typed. A selected application is launched
+     * on Enter; a selected command or path is put in the entry.
+     */
+
+    _onKeyPressSmart(o, e) {
+        let symbol = e.get_key_symbol();
+        if (symbol === Clutter.KEY_Return || symbol === Clutter.KEY_KP_Enter)
+            return this._onEnterSmart(e);
+
+        if (symbol === Clutter.KEY_Escape) {
+            this.close();
+            return true;
+        }
+
+        if (symbol === Clutter.KEY_Tab) {
+            this._onTabSmart();
+            return true;
+        }
+
+        if (this._suggestionView.visible) {
+            if (symbol === Clutter.KEY_Down) {
+                this._moveSelection(1);
+                return true;
+            }
+            if (symbol === Clutter.KEY_Up && this._selected >= 0) {
+                this._moveSelection(-1);
+                return true;
+            }
+        }
+
+        // Up and Down left to the history manager: don't pop up suggestions
+        // for the history item it puts in the entry.
+        if (symbol === Clutter.KEY_Up || symbol === Clutter.KEY_Down)
+            this._skipNextRefresh = true;
+
+        return false;
+    }
+
+    _onEnterSmart(event) {
+        let text = this._entryText.get_text();
+        let selected = this._selected >= 0 ? this._suggestions[this._selected] : null;
+
+        if (selected && selected.kind === 'app') {
+            this._launchApp(selected.payload);
+            return true;
+        }
+
+        /* A selected command or file is already in the entry: close the list
+         * so arguments can be added. A selected folder is opened. */
+        if (selected && !text.endsWith('/')) {
+            this._clearSuggestions();
+            this._entryText.set_cursor_position(-1);
+            return true;
+        }
+
+        if (text.trim() == '')
+            return false;
+
+        this._clearSuggestions();
+        this._runEntry(text, event);
+        return true;
+    }
+
+    _onTabSmart() {
+        // As before: first complete the part all matching files share...
+        if (this._selected < 0) {
+            let text = this._expandHome(this._entryText.get_text());
+            let [postfix] = completeCommand(text);
+            if (postfix.length > 0) {
+                this._entryText.set_text(text + postfix);
+                return;
+            }
+        }
+
+        // ...then cycle through the suggestions.
+        if (this._suggestionView.visible)
+            this._moveSelection(1);
+    }
+
+    _onTextChanged() {
+        if (!this._smart || this._settingText)
+            return;
+
+        this._removeRefreshTimer();
+
+        if (this._skipNextRefresh) {
+            this._skipNextRefresh = false;
+            this._clearSuggestions();
+            return;
+        }
+
+        this._typedText = this._entryText.get_text();
+        this._setSelected(-1);
+        this._refreshTimer = Mainloop.timeout_add(SUGGESTION_DELAY, () => {
+            this._refreshTimer = 0;
+            this._refreshSuggestions();
+            return false;
+        });
+    }
+
+    _removeRefreshTimer() {
+        if (this._refreshTimer) {
+            Mainloop.source_remove(this._refreshTimer);
+            this._refreshTimer = 0;
+        }
+    }
+
+    _loadSmartSources() {
+        this._maxResults = global.settings.get_int(MAX_RESULTS_KEY);
+        this._appRecords = Cinnamon.AppSystem.get_default().get_all().map(app => this._makeAppRecord(app));
+        this._commandNames = this._loadCommandNames();
+    }
+
+    _makeAppRecord(app) {
+        let executable = '';
+        let detail = '';
+
+        if (app.get_is_flatpak()) {
+            // The executable of a flatpak is "flatpak": show its id instead.
+            detail = app.get_flatpak_app_id() || '';
+        } else {
+            let info = app.get_app_info();
+            let exec = info ? info.get_executable() : null;
+            if (exec)
+                executable = GLib.path_get_basename(exec);
+        }
+
+        return RunCompletion.makeAppRecord({
+            name: app.get_name(),
+            keywords: app.get_keywords(),
+            description: app.get_description(),
+            executable,
+            detail
+        }, app);
+    }
+
+    // Names of the executable files in PATH, read once per opening of the
+    // dialog so typing never touches the disk.
+    _loadCommandNames() {
+        let names = new Set();
+        let dirs = (GLib.getenv('PATH') || '').split(':');
+
+        for (let dir of dirs) {
+            if (dir.length == 0)
+                continue;
+
+            try {
+                let enumerator = Gio.File.new_for_path(dir).enumerate_children(
+                    'standard::name,standard::type,access::can-execute',
+                    Gio.FileQueryInfoFlags.NONE, null);
+                let info;
+
+                while ((info = enumerator.next_file(null))) {
+                    if (info.get_file_type() != Gio.FileType.DIRECTORY &&
+                        info.get_attribute_boolean('access::can-execute'))
+                        names.add(info.get_name());
+                }
+                enumerator.close(null);
+            } catch (e) {
+                // Missing or unreadable PATH entry
+            }
+        }
+
+        return Array.from(names);
+    }
+
+    _refreshSuggestions() {
+        let text = this._typedText;
+
+        if (text.trim() == '' || !global.settings.get_boolean(SHOW_COMPLETIONS_KEY)) {
+            this._clearSuggestions();
+            return;
+        }
+
+        let suggestions;
+        if (RunCompletion.isCommandPosition(text)) {
+            suggestions = RunCompletion.buildSuggestions(text, {
+                apps: this._appRecords,
+                commands: this._commandNames
+            }, {
+                limit: this._maxResults
+            });
+        } else {
+            suggestions = this._pathSuggestions(text);
+        }
+
+        this._showSuggestions(suggestions);
+    }
+
+    // Files and folders completing the last word of @text, as found by
+    // completeCommand().
+    _pathSuggestions(text) {
+        let expanded = this._expandHome(text);
+        let [, completions] = completeCommand(expanded);
+
+        let suggestions = completions.map(completion => {
+            let full = expanded + completion;
+            let isDirectory = completion.endsWith('/');
+            let name = full.replace(/[ /]$/, '').replace(/\\ /g, ' ');
+            name = name.slice(name.lastIndexOf('/') + 1);
+
+            return {
+                kind: isDirectory ? 'directory' : 'file',
+                name: isDirectory ? name + '/' : name,
+                detail: '',
+                completion: full,
+                payload: null
+            };
+        });
+
+        suggestions.sort((a, b) => a.name.localeCompare(b.name));
+        return suggestions.slice(0, this._maxResults);
+    }
+
+    _showSuggestions(suggestions) {
+        this._clearSuggestions();
+
+        if (suggestions.length == 0)
+            return;
+
+        this._suggestions = suggestions;
+        this._suggestionRows = suggestions.map((suggestion, index) => {
+            let row = this._createSuggestionRow(suggestion, index);
+            this._suggestionList.add_child(row);
+            return row;
+        });
+
+        this._suggestionView.vscroll.adjustment.value = 0;
+        this._suggestionView.show();
+    }
+
+    _createSuggestionRow(suggestion, index) {
+        let row = new St.BoxLayout({
+            style_class: 'run-dialog-suggestion',
+            reactive: true,
+            track_hover: true
+        });
+
+        let icon;
+        if (suggestion.kind === 'app') {
+            icon = suggestion.payload.create_icon_texture(SUGGESTION_ICON_SIZE);
+        } else {
+            icon = new St.Icon({
+                icon_name: SUGGESTION_ICONS[suggestion.kind],
+                icon_size: SUGGESTION_ICON_SIZE,
+                icon_type: St.IconType.SYMBOLIC
+            });
+        }
+        row.add_child(new St.Bin({ style_class: 'run-dialog-suggestion-icon', child: icon }));
+
+        row.add_child(new St.Label({
+            style_class: 'run-dialog-suggestion-name',
+            text: suggestion.name,
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER
+        }));
+
+        if (suggestion.detail) {
+            row.add_child(new St.Label({
+                style_class: 'run-dialog-suggestion-detail',
+                text: suggestion.detail,
+                y_align: Clutter.ActorAlign.CENTER
+            }));
+        }
+
+        // A click does what Enter does on the row
+        row.connect('button-release-event', (actor, event) => {
+            if (event.get_button() != Clutter.BUTTON_PRIMARY)
+                return Clutter.EVENT_PROPAGATE;
+
+            this._setSelected(index);
+            this._onEnterSmart(event);
+            return Clutter.EVENT_STOP;
+        });
+
+        return row;
+    }
+
+    _clearSuggestions() {
+        this._removeRefreshTimer();
+        this._suggestionList.destroy_all_children();
+        this._suggestions = [];
+        this._suggestionRows = [];
+        this._selected = -1;
+        this._suggestionView.hide();
+    }
+
+    // Moves the selection by @delta, wrapping from the last row to the
+    // first. Moving up from the first row returns to what was typed.
+    _moveSelection(delta) {
+        let count = this._suggestions.length;
+        if (count == 0)
+            return;
+
+        let index = this._selected + delta;
+        if (index >= count)
+            index = 0;
+        if (index < -1)
+            index = -1;
+
+        this._setSelected(index);
+    }
+
+    _setSelected(index) {
+        let previous = this._suggestionRows[this._selected];
+        if (previous)
+            previous.remove_style_pseudo_class('selected');
+
+        this._selected = index;
+
+        let row = this._suggestionRows[index];
+        if (!row) {
+            // Back to no selection: show what was typed again
+            if (previous)
+                this._setEntryText(this._typedText);
+            return;
+        }
+
+        row.add_style_pseudo_class('selected');
+        this._scrollToRow(row);
+
+        // Applications don't change the entry: Enter launches them. Commands
+        // and paths are put in the entry, like the legacy completion does.
+        let suggestion = this._suggestions[index];
+        this._setEntryText(suggestion.kind === 'app' ? this._typedText : suggestion.completion);
+    }
+
+    _setEntryText(text) {
+        if (this._entryText.get_text() == text)
+            return;
+
+        this._settingText = true;
+        this._entryText.set_text(text);
+        this._settingText = false;
+        this._entryText.set_cursor_position(-1);
+    }
+
+    _scrollToRow(row) {
+        let adjustment = this._suggestionView.vscroll.adjustment;
+        let top = row.y;
+        let bottom = row.y + row.height;
+
+        if (top < adjustment.value)
+            adjustment.value = top;
+        else if (bottom > adjustment.value + adjustment.page_size)
+            adjustment.value = bottom - adjustment.page_size;
+    }
+
+    _launchApp(app) {
+        this.close();
+        try {
+            app.open_new_window(-1);
+        } catch (e) {
+            global.logError('Run dialog: failed to launch ' + app.get_id() + ': ' + e.message);
+        }
+    }
+
     _run(input, inTerminal) {
         input = input.trim();
         this._history.addItem(input);
@@ -472,6 +888,11 @@ class RunDialog extends ModalDialog.ModalDialog {
     }
 
     open() {
+        this._smart = global.settings.get_boolean(SMART_COMPLETION_KEY);
+        this._clearSuggestions();
+        this._typedText = '';
+        this._skipNextRefresh = false;
+
         this._history.lastItem();
         this._descriptionLabel.set_text(_("Press ESC to close"));
         this._descriptionLabel.remove_style_class_name('error');
@@ -482,6 +903,14 @@ class RunDialog extends ModalDialog.ModalDialog {
         if (this._lockdownSettings.get_boolean(DISABLE_COMMAND_LINE_KEY))
             return;
 
+        if (this._smart)
+            this._loadSmartSources();
+
         super.open();
+    }
+
+    close(timestamp) {
+        this._removeRefreshTimer();
+        super.close(timestamp);
     }
 });

@@ -1,0 +1,98 @@
+// -*- mode: js; js-indent-level: 4; indent-tabs-mode: nil -*-
+
+// Test cases for the run dialog smart completion (js/misc/runCompletion.js)
+
+const JsUnit = imports.jsUnit;
+const assertEquals = JsUnit.assertEquals;
+
+const RunCompletion = imports.misc.runCompletion;
+
+function app(name, keywords, description, executable, detail) {
+    return RunCompletion.makeAppRecord({ name, keywords, description, executable, detail },
+                                       { id: name });
+}
+
+const APPS = [
+    app('Firefox', 'Internet;WWW;Browser;Web;Explorer', 'Browse the World Wide Web', 'firefox'),
+    app('Files', 'folder;manager;explore;disk', 'Access and organize files', 'nemo'),
+    app('Terminal', 'shell;prompt;command;commandline', 'Use the command line', 'gnome-terminal'),
+    app('LibreOffice Writer', 'Text;Letter;Fax;Document', 'Create and edit text', 'libreoffice'),
+    app('Browser Tools', '', '', 'browser-tools'),
+    app('Café Manager', '', '', 'cafe-manager'),
+    app('Spotify', '', 'Music for everyone', '', 'com.spotify.Client'),
+    app('Environment Editor', '', '', 'env'),
+];
+
+const COMMANDS = ['ls', 'lsblk', 'lsof', 'firefox', 'nemo', 'fish', 'fig', 'libreoffice',
+                  'less', 'spotify', 'ls', 'env'];
+
+function names(query, options = {}) {
+    let limit = options.limit || 0;
+    return RunCompletion.buildSuggestions(query, { apps: APPS, commands: COMMANDS },
+                                          { limit }).map(s => s.name);
+}
+
+function assertList(message, expected, actual) {
+    assertEquals(message, JSON.stringify(expected), JSON.stringify(actual));
+}
+
+// normalize: case and accents
+assertEquals('normalize lowercases and strips accents', 'cafe', RunCompletion.normalize('Café'));
+assertEquals('normalize of null is empty', '', RunCompletion.normalize(null));
+
+// Criteria ranking
+assertList('commands first, then app name, keywords and description',
+           ['command', 'app-name', 'app-keywords', 'app-description'],
+           RunCompletion.CRITERIA);
+
+// isCommandPosition
+assertEquals('single word', true, RunCompletion.isCommandPosition('ls'));
+assertEquals('leading spaces ignored', true, RunCompletion.isCommandPosition('  ls'));
+assertEquals('argument position', false, RunCompletion.isCommandPosition('ls -'));
+assertEquals('trailing space means argument', false, RunCompletion.isCommandPosition('ls '));
+assertEquals('second word', false, RunCompletion.isCommandPosition('cmd arg'));
+assertEquals('absolute path', false, RunCompletion.isCommandPosition('/usr/b'));
+assertEquals('relative path', false, RunCompletion.isCommandPosition('bin/x'));
+assertEquals('home path', false, RunCompletion.isCommandPosition('~/Do'));
+assertEquals('empty text', false, RunCompletion.isCommandPosition(''));
+
+// Ranking
+assertList('empty query gives nothing', [], names(''));
+assertList('blank query gives nothing', [], names('   '));
+assertList('commands by length, so the exact name comes first; duplicates removed',
+           ['ls', 'lsof', 'lsblk'], names('ls'));
+assertList('app name prefix; command equal to the app executable is dropped',
+           ['Firefox'], names('fire'));
+assertList('an app is not matched by its executable: its command is shown instead',
+           ['nemo'], names('nem'));
+assertList('app name prefix beats keyword match',
+           ['Browser Tools', 'Firefox'], names('brow'));
+assertList('app name word start', ['LibreOffice Writer'], names('writ'));
+assertList('name substring for queries of 3+ characters', ['Browser Tools'], names('ools'));
+assertList('accent-insensitive app match', ['Café Manager'], names('cafe'));
+assertList('app found by description word', ['Files'], names('organize'));
+assertList('commands before apps by default', ['fig', 'fish', 'Files', 'Firefox'], names('fi'));
+assertList('app without executable is not deduplicated against commands',
+           ['spotify', 'Spotify'], names('spot'));
+
+assertList('wrapper executables (env, sh, flatpak...) do not hide the command of the same name',
+           ['env', 'Environment Editor'], names('env'));
+
+// Suggestion shape
+let suggestions = RunCompletion.buildSuggestions('lso', { apps: APPS, commands: COMMANDS },
+                                                 { limit: 0 });
+assertEquals('command kind', 'command', suggestions[0].kind);
+assertEquals('command completion adds a space', 'lsof ', suggestions[0].completion);
+suggestions = RunCompletion.buildSuggestions('fire', { apps: APPS, commands: COMMANDS },
+                                             { limit: 0 });
+assertEquals('app kind', 'app', suggestions[0].kind);
+assertEquals('app detail defaults to the executable', 'firefox', suggestions[0].detail);
+assertEquals('app payload kept', 'Firefox', suggestions[0].payload.id);
+suggestions = RunCompletion.buildSuggestions('spot', { apps: APPS, commands: COMMANDS },
+                                             { limit: 0 });
+assertEquals('explicit app detail kept', 'com.spotify.Client',
+             suggestions.find(s => s.kind === 'app').detail);
+
+// Limit
+assertEquals('limit applied', 2, names('l', { limit: 2 }).length);
+assertEquals('limit 0 means no limit', true, names('l').length > 2);
