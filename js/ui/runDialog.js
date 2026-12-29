@@ -570,15 +570,21 @@ class RunDialog extends ModalDialog.ModalDialog {
     }
 
     _makeAppRecord(app) {
+        let info = app.get_app_info();
+        let argv = [];
         let executable = '';
-        let detail = '';
 
-        if (app.get_is_flatpak()) {
-            // The executable of a flatpak is "flatpak": show its id instead.
-            detail = app.get_flatpak_app_id() || '';
-        } else {
-            let info = app.get_app_info();
-            let exec = info ? info.get_executable() : null;
+        if (info) {
+            let commandline = info.get_commandline();
+            if (commandline) {
+                try {
+                    [, argv] = GLib.shell_parse_argv(commandline);
+                } catch (e) {
+                    argv = [];
+                }
+            }
+
+            let exec = info.get_executable();
             if (exec)
                 executable = GLib.path_get_basename(exec);
         }
@@ -587,8 +593,10 @@ class RunDialog extends ModalDialog.ModalDialog {
             name: app.get_name(),
             keywords: app.get_keywords(),
             description: app.get_description(),
+            argv,
             executable,
-            detail
+            // The program of a flatpak is its id, already shown this way.
+            detail: app.get_is_flatpak() ? app.get_flatpak_app_id() || '' : ''
         }, app);
     }
 

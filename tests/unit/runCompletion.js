@@ -7,8 +7,8 @@ const assertEquals = JsUnit.assertEquals;
 
 const RunCompletion = imports.misc.runCompletion;
 
-function app(name, keywords, description, executable, detail) {
-    return RunCompletion.makeAppRecord({ name, keywords, description, executable, detail },
+function app(name, keywords, description, executable, detail, argv) {
+    return RunCompletion.makeAppRecord({ name, keywords, description, executable, detail, argv },
                                        { id: name });
 }
 
@@ -21,10 +21,15 @@ const APPS = [
     app('Café Manager', '', '', 'cafe-manager'),
     app('Spotify', '', 'Music for everyone', '', 'com.spotify.Client'),
     app('Environment Editor', '', '', 'env'),
+    app('Tenacity', '', '', 'env', '', ['env', 'UBUNTU_MENUPROXY=0', 'tenacity', '%F']),
+    app('Deluge', '', '', 'deluge-gtk'),
+    app('VSCodium', '', '', 'codium'),
+    app('Sound Recorder', '', '', 'gnome-sound-recorder'),
 ];
 
 const COMMANDS = ['ls', 'lsblk', 'lsof', 'firefox', 'nemo', 'fish', 'fig', 'libreoffice',
-                  'less', 'spotify', 'ls', 'env'];
+                  'less', 'spotify', 'ls', 'env', 'tenacity', 'deluge', 'deluge-gtk',
+                  'deluge-console', 'vscodium', 'codium', 'sound-recorder'];
 
 function names(query, options = {}) {
     let limit = options.limit || 0;
@@ -44,6 +49,19 @@ assertEquals('normalize of null is empty', '', RunCompletion.normalize(null));
 assertList('commands first, then app name, keywords and description',
            ['command', 'app-name', 'app-keywords', 'app-description'],
            RunCompletion.CRITERIA);
+
+// programFromArgv: the program an application really starts
+assertEquals('plain program', 'codium', RunCompletion.programFromArgv(['/usr/bin/codium', '%F']));
+assertEquals('env with variables', 'tenacity',
+             RunCompletion.programFromArgv(['env', 'UBUNTU_MENUPROXY=0', 'tenacity', '%F']));
+assertEquals('pkexec', 'lightdm-settings', RunCompletion.programFromArgv(['pkexec', 'lightdm-settings']));
+assertEquals('flatpak run gives the app id, the command flatpak exports', 'com.jeffser.Pigment',
+             RunCompletion.programFromArgv(['/usr/bin/flatpak', 'run', '--branch=stable', '--arch=x86_64',
+                                            '--command=pigment', '--file-forwarding',
+                                            'com.jeffser.Pigment', '@@u', '%U', '@@']));
+assertEquals('sh -c script', 'foo', RunCompletion.programFromArgv(['sh', '-c', 'foo --bar']));
+assertEquals('only a wrapper', '', RunCompletion.programFromArgv(['env']));
+assertEquals('no argv', '', RunCompletion.programFromArgv(null));
 
 // isCommandPosition
 assertEquals('single word', true, RunCompletion.isCommandPosition('ls'));
@@ -72,8 +90,14 @@ assertList('name substring for queries of 3+ characters', ['Browser Tools'], nam
 assertList('accent-insensitive app match', ['Café Manager'], names('cafe'));
 assertList('app found by description word', ['Files'], names('organize'));
 assertList('commands before apps by default', ['fig', 'fish', 'Files', 'Firefox'], names('fi'));
-assertList('app without executable is not deduplicated against commands',
-           ['spotify', 'Spotify'], names('spot'));
+assertList('command named after an app in the results is hidden',
+           ['Spotify'], names('spot'));
+assertList('program started through a wrapper is hidden behind its app',
+           ['Tenacity'], names('tena'));
+assertList('launcher named after the app hidden, other programs kept',
+           ['deluge-console', 'Deluge'], names('delu'));
+assertList('app name without spaces covers its command', ['VSCodium'], names('vsc'));
+assertList('app name with spaces covers its dashed command', ['Sound Recorder'], names('sound'));
 
 assertList('wrapper executables (env, sh, flatpak...) do not hide the command of the same name',
            ['env', 'Environment Editor'], names('env'));

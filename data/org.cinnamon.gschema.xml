@@ -315,7 +315,7 @@
       <description>Properties of hotcorners, in the form functionality:hover-enabled:hover-delay. The order in which properties are displayed is top left, top right, bottom left, bottom right.</description>
     </key>
 
-    <key name="hotcorner-fullscreen" type="b"> 
+    <key name="hotcorner-fullscreen" type="b">
       <default>false</default>
       <summary>Enable hotcorners in fullscreen</summary>
       <description>
@@ -502,8 +502,8 @@
     </key>
 
     <key type="i" name="run-dialog-max-results">
-      <range min="5" max="200"/>
-      <default>40</default>
+      <range min="1" max="200"/>
+      <default>10</default>
       <summary>Maximum number of suggestions shown in the run dialog</summary>
     </key>
 

@@ -15,8 +15,12 @@
 var MIN_SUBSTRING_QUERY = 3;
 
 /* Programs that only launch another program. An application started through
- * one of them has no meaningful executable name to deduplicate on. */
+ * one of them is matched on the program it starts instead (see
+ * programFromArgv()). */
 var WRAPPER_EXECUTABLES = ['env', 'sh', 'bash', 'dash', 'zsh', 'flatpak', 'snap', 'pkexec', 'sudo'];
+
+/* Wrappers whose first argument is a "run" subcommand. */
+var RUNNER_EXECUTABLES = ['flatpak', 'snap'];
 
 /* Match criteria, best first: commands, then applications by name, keywords
  * and description. */
@@ -40,6 +44,51 @@ function normalize(s) {
     return s.normalize('NFKD').replace(/\p{Grapheme_Extend}/gu, '').toLowerCase();
 }
 
+function _basename(path) {
+    return path.replace(/\/+$/, '').split('/').pop();
+}
+
+/**
+ * programFromArgv:
+ * @argv (array): the command line of an application, split into arguments
+ *
+ * Skips wrappers (WRAPPER_EXECUTABLES and the "run" of flatpak or snap),
+ * variable assignments, options and desktop entry field codes. For a
+ * flatpak this gives the application id, which is also the command flatpak
+ * puts in PATH.
+ *
+ * Returns (string): the base name of the program the application really
+ * starts, or '' when there is none.
+ */
+function programFromArgv(argv) {
+    let words = [];
+    for (let arg of argv || [])
+        words.push(...String(arg).split(/\s+/));
+
+    let afterRunner = false;
+    for (let word of words) {
+        if (word.length === 0)
+            continue;
+
+        let base = _basename(word);
+        if (WRAPPER_EXECUTABLES.includes(base)) {
+            afterRunner = RUNNER_EXECUTABLES.includes(base);
+            continue;
+        }
+        if (afterRunner && word === 'run') {
+            afterRunner = false;
+            continue;
+        }
+        if (word.startsWith('-') || word.startsWith('%') || word.startsWith('@@') ||
+            /^[A-Za-z_][A-Za-z0-9_]*=/.test(word))
+            continue;
+
+        return base;
+    }
+
+    return '';
+}
+
 /**
  * isCommandPosition:
  * @text (string): the run dialog entry text
@@ -54,23 +103,33 @@ function isCommandPosition(text) {
 
 /**
  * makeAppRecord:
- * @info (object): `name`, `keywords`, `description`, `executable` (base
- * name, ignored when it is one of WRAPPER_EXECUTABLES) and optionally
- * `detail` (shown next to the name, defaults to `executable`)
+ * @info (object): `name`, `keywords`, `description`, and optionally `argv`
+ * (the command line, split), `executable` (base name, used when there is no
+ * `argv`; ignored when it is one of WRAPPER_EXECUTABLES) and `detail` (shown
+ * next to the name, defaults to the program the application starts)
  * @payload: anything; handed back untouched in the suggestion
  *
  * Returns (object): an application record for buildSuggestions().
  */
 function makeAppRecord(info, payload) {
     let words = s => normalize(s).split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 0);
-    let executable = info.executable || '';
-    if (WRAPPER_EXECUTABLES.includes(executable))
-        executable = '';
+    let executable;
+    if (info.argv && info.argv.length > 0)
+        executable = programFromArgv(info.argv);
+    else
+        executable = WRAPPER_EXECUTABLES.includes(info.executable) ? '' : info.executable || '';
+
+    // Commands that start this application: its program, and its name
+    // written as a command ("Sound Recorder" -> sound-recorder, soundrecorder).
+    let normName = normalize(info.name).trim();
+    let commands = new Set([executable, normName.replace(/\s+/g, '-'), normName.replace(/\s+/g, '')]);
+    commands.delete('');
 
     return {
         name: info.name || '',
         detail: info.detail || executable,
         executable,
+        commands,
         normName: normalize(info.name),
         nameWords: words(info.name),
         keywordWords: words(info.keywords),
@@ -145,15 +204,16 @@ function buildSuggestions(text, sources, options) {
 
     let query = normalize(raw);
     let results = [];
-    let appExecutables = new Set();
+    // Commands that start an application in the results: shown as the app only.
+    let appCommands = new Set();
 
     for (let record of sources.apps || []) {
         let match = _bestMatch(criterion => _appQuality(record, criterion, query));
         if (!match)
             continue;
 
-        if (record.executable.length > 0)
-            appExecutables.add(record.executable);
+        for (let command of record.commands)
+            appCommands.add(command);
 
         results.push({
             kind: 'app',
@@ -168,7 +228,7 @@ function buildSuggestions(text, sources, options) {
     }
 
     for (let command of new Set(sources.commands || [])) {
-        if (appExecutables.has(command))
+        if (appCommands.has(command))
             continue;
 
         let match = _bestMatch(criterion => _commandQuality(command, criterion, raw));
