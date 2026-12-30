@@ -1,27 +1,39 @@
 #!/usr/bin/python3
 
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk
+
 from bin.SettingsWidgets import SidePage
-from xapp.GSettingsWidgets import *
+from xapp.GSettingsWidgets import (
+    GSettingsSpinButton,
+    GSettingsSwitch,
+    SettingsLabel,
+    SettingsPage,
+)
 
 SCHEMA = "org.cinnamon"
 SMART_KEY = "run-dialog-smart-completion"
 MAX_RESULTS_KEY = "run-dialog-max-results"
 SHOW_FAVORITES_KEY = "run-dialog-show-favorites"
 
-SMART_DEP_KEY = "%s/%s" % (SCHEMA, SMART_KEY)
+SMART_DEP_KEY = f"{SCHEMA}/{SMART_KEY}"
 
 
-class Module:
+class Module:  # pylint: disable=too-few-public-methods
+    # "_" is installed as a builtin by gettext.install() in cinnamon-settings.py
+    # pylint: disable=undefined-variable
     name = "run_dialog"
     comment = _("Configure the run dialog (Alt+F2)")
     category = "prefs"
 
     def __init__(self, content_box):
         keywords = _("run, command, alt+f2, launcher, completion")
-        sidePage = SidePage(
+        # cinnamon-settings.py reads module.sidePage, so the name is fixed
+        self.sidePage = SidePage(  # pylint: disable=invalid-name
             _("Run Dialog"), "utilities-terminal", keywords, content_box, module=self
         )
-        self.sidePage = sidePage
 
     def on_module_selected(self):
         if not self.loaded:
@@ -38,7 +50,8 @@ class Module:
             _add_subtitle(
                 switch,
                 _(
-                    "Change the behaviour by suggesting installed applications and commands while you type."
+                    "Change the behaviour by suggesting installed applications "
+                    "and commands while you type."
                 ),
             )
             section.add_row(switch)
@@ -82,7 +95,7 @@ def _add_subtitle(widget, text):
     widget.remove(title)
 
     subtitle = SettingsLabel()
-    subtitle.set_markup("<small>%s</small>" % GLib.markup_escape_text(text))
+    subtitle.set_markup(f"<small>{GLib.markup_escape_text(text)}</small>")
     subtitle.get_style_context().add_class("dim-label")
 
     labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
