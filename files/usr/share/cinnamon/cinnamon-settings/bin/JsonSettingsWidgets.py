@@ -2,6 +2,7 @@
 
 from gi.repository import Gio
 from xapp.SettingsWidgets import *
+from bin import util
 from bin.SettingsWidgets import SoundFileChooser, DateChooser, TimeChooser, Keybinding
 from xapp.GSettingsWidgets import CAN_BACKEND as px_can_backend
 from bin.SettingsWidgets import CAN_BACKEND as c_can_backend
@@ -170,24 +171,14 @@ class JSONSettingsHandler(object):
         return GLib.SOURCE_REMOVE
 
     def get_settings(self):
-        file = open(self.filepath)
-        raw_data = file.read()
-        file.close()
-        try:
-            settings = json.loads(raw_data, object_pairs_hook=collections.OrderedDict)
-        except:
-            raise Exception(f"Failed to parse settings JSON data for file {self.filepath}")
-        return settings
+        return util.read_xlet_config(self.filepath, self.uuid, self.instance_id)
 
     def save_settings(self):
         self.pause_monitor()
-        if os.path.exists(self.filepath):
-            os.remove(self.filepath)
-        raw_data = json.dumps(self.settings, indent=4, ensure_ascii=False)
-        with open(self.filepath, 'w+') as new_file:
-            new_file.write(raw_data)
-            new_file.flush()
-        self.resume_monitor()
+        try:
+            util.write_xlet_config(self.filepath, self.settings)
+        finally:
+            self.resume_monitor()
 
     def reset_to_defaults(self):
         for key in self.settings:
