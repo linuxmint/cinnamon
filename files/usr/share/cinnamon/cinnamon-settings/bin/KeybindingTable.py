@@ -392,9 +392,18 @@ class KeyBinding(GObject.Object):
         self.entries = entries
         self.emit_changed()
 
+    def read_config(self):
+        return util.read_xlet_config(self.schema, self.dbus_info.get("uuid"), self.dbus_info.get("config_id"))
+
+    def write_config(self, config):
+        self.pause_json_monitor()
+        try:
+            util.write_xlet_config(self.schema, config)
+        finally:
+            self.resume_json_monitor()
+
     def getConfigSettings(self):
-        with open(self.schema, encoding="utf-8") as config_file:
-            config = json.load(config_file)
+        config = self.read_config()
 
         return self.pad_json_entries(config[self.key]["value"].split("::"))
 
@@ -428,16 +437,9 @@ class KeyBinding(GObject.Object):
         if "/" not in self.schema:
             self.settings.set_strv(self.key, array)
         else:
-            self.pause_json_monitor()
-            with open(self.schema, encoding="utf-8") as config_file:
-                config = json.load(config_file)
-
+            config = self.read_config()
             config[self.key]["value"] = "::".join(array) if array else "::"
-
-            with open(self.schema, "w", encoding="utf-8") as config_file:
-                config_file.write(json.dumps(config, indent=4))
-                config_file.flush()
-            self.resume_json_monitor()
+            self.write_config(config)
             self.entries = self.pad_json_entries(array)
         self.emit_changed()
 
@@ -445,8 +447,7 @@ class KeyBinding(GObject.Object):
         if "/" not in self.schema:
             return self.settings.get_default_value(self.key).unpack()
 
-        with open(self.schema, encoding="utf-8") as config_file:
-            config = json.load(config_file)
+        config = self.read_config()
 
         return config[self.key]["default"].split("::")
 
@@ -455,16 +456,9 @@ class KeyBinding(GObject.Object):
             self.settings.reset(self.key)
             self.load_gsettings()
         else:
-            self.pause_json_monitor()
-            with open(self.schema, encoding="utf-8") as config_file:
-                config = json.load(config_file)
-
+            config = self.read_config()
             config[self.key]["value"] = config[self.key]["default"]
-
-            with open(self.schema, "w", encoding="utf-8") as config_file:
-                config_file.write(json.dumps(config, indent=4))
-                config_file.flush()
-            self.resume_json_monitor()
+            self.write_config(config)
             self.entries = self.getConfigSettings()
         self.emit_changed()
 
@@ -711,10 +705,13 @@ class KeybindingTable(GObject.Object):
                 if not Path.exists(config_json):
                     continue
 
+                # Cinnamon only uses the old file when there is no new one
+                if settings_dir == OLD_SETTINGS_DIR and Path.exists(Path.joinpath(SETTINGS_DIR, uuid, config_name)):
+                    continue
+
                 try:
-                    with open(config_json, encoding="utf-8") as config_file:
-                        _config = json.load(config_file)
-                except (OSError, json.JSONDecodeError) as e:
+                    _config = util.read_xlet_config(config_json, uuid, config_name[:-len(".json")])
+                except (OSError, ValueError) as e:
                     print(f"KeybindingTable could not read {config_json}: {e}")
                     continue
 

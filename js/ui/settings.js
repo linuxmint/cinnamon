@@ -595,6 +595,8 @@ XletSettingsBase.prototype = {
             this.settingsData = this._loadFromFile();
         } catch(e) {
             global.logError(e);
+            global.logError("Failed to parse file "+this.file.get_path()+". Restoring the settings for "+this.uuid+".");
+            this._saveToFile();
             return;
         }
 
