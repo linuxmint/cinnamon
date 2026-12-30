@@ -93,7 +93,8 @@ class DeviceItem extends PopupMenu.PopupBaseMenuItem {
         this._box.add_actor(this.label);
 
         this._vbox.add_actor(this._box);
-        this._vbox.add_actor(statusLabel);
+        if (statusLabel.text)
+            this._vbox.add_actor(statusLabel);
 
         this.addActor(this._vbox);
 
@@ -654,8 +655,9 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
                         if (device_kind == UPDeviceKind.LINE_POWER)
                             continue;
 
-                        // Ignore devices which state is unknown
-                        if (state == UPDeviceState.UNKNOWN)
+                        // Ignore devices which state is unknown, unless they report a level
+                        // (Bluetooth's battery service gives a percentage but no state)
+                        if (state == UPDeviceState.UNKNOWN && percentage <= 0)
                             continue;
 
                         let description = getDeviceDescription(devices[i], this.aliases, true);
