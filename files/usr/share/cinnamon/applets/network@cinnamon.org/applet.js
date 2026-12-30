@@ -1382,6 +1382,13 @@ NMDeviceWireless.prototype = {
         return true;
     },
 
+    // The active network is shown by _activeConnectionItem instead of a row of
+    // its own. Without an active connection there is no such item, and the
+    // network needs a row like the others.
+    _isShownAsActive: function(apObj) {
+        return this._activeConnectionItem != null && apObj == this._activeNetwork;
+    },
+
     _findExistingNetwork: function(accessPoint) {
         for (let i = 0; i < this._networks.length; i++) {
             let apObj = this._networks[i];
@@ -1483,7 +1490,7 @@ NMDeviceWireless.prototype = {
             for (pos = 0;
                  pos < this._networks.length &&
                  this._networkSortFunction(this._networks[pos], apObj) < 0; ++pos) {
-                if (this._networks[pos] != this._activeNetwork)
+                if (!this._isShownAsActive(this._networks[pos]))
                     menuPos++;
             }
 
@@ -1494,11 +1501,10 @@ NMDeviceWireless.prototype = {
                 this._createNetworkItem(apObj, menuPos);
                 if (menuPos < NUM_VISIBLE_NETWORKS && this._networks.length > NUM_VISIBLE_NETWORKS) {
                     for (; menuPos < NUM_VISIBLE_NETWORKS; ++pos) {
-                        if (this._networks[pos] != this._activeNetwork)
+                        if (!this._isShownAsActive(this._networks[pos]))
                             menuPos++;
                     }
-                    // pos is past the end when the active network has no row of its own
-                    // (no active connection): then no row was pushed out
+                    // if pos is past the end, no row was pushed out
                     let item = pos < this._networks.length ? this._networks[pos].item : null;
                     if (item && item._apObj) {
                         item.destroy();
@@ -1800,7 +1806,7 @@ NMDeviceWireless.prototype = {
 
         for(let j = 0; j < this._networks.length; j++) {
             let apObj = this._networks[j];
-            if (apObj == this._activeNetwork) {
+            if (this._isShownAsActive(apObj)) {
                 activeOffset = 0; // we no longer need to account for this
                 continue;
             }
