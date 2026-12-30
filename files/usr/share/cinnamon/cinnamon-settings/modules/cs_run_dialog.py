@@ -29,16 +29,16 @@ class Module:
             page = SettingsPage()
             self.sidePage.add_widget(page)
 
-            section = page.add_section(
-                _("Run Dialog"),
-                _(
-                    "Smart completion suggests installed applications and commands while you type. "
-                    "When it is off, the run dialog completes file names with Tab only."
-                ),
-            )
+            section = page.add_section(_("Run Dialog"))
             switch = GSettingsSwitch(_("Smart completion"), SCHEMA, SMART_KEY)
             switch.set_tooltip_text(
                 _("Suggest installed applications and commands while you type")
+            )
+            _add_subtitle(
+                switch,
+                _(
+                    "Change the behaviour by suggesting installed applications and commands while you type."
+                ),
             )
             section.add_row(switch)
 
@@ -54,25 +54,28 @@ class Module:
                 10,
                 dep_key=SMART_DEP_KEY,
             )
-            section.add_row(spin)
-            section.add_row(
-                NoteRow(
-                    _(
-                        "Each suggestion is drawn with its icon every time you type a letter. "
-                        "Higher numbers can make typing in the run dialog feel slower and push "
-                        "the best matches out of view. Numbers above 100 are rarely useful."
-                    ),
-                    dep_key=SMART_DEP_KEY,
-                )
+            _add_subtitle(
+                spin,
+                _(
+                    "Higher numbers can make typing in the run dialog feel slower. Default: 10."
+                ),
             )
+            section.add_row(spin)
 
 
-class NoteRow(SettingsWidget):
-    def __init__(self, text, dep_key=None):
-        super(NoteRow, self).__init__(dep_key=dep_key)
+def _add_subtitle(widget, text):
+    """Put a dimmed, smaller description under the label of an xapp settings row."""
+    title = widget.label
+    widget.remove(title)
 
-        label = SettingsLabel(text)
-        label.get_style_context().add_class("dim-label")
-        label.set_xalign(0.0)
-        label.set_hexpand(True)
-        self.pack_start(label, True, True, 0)
+    subtitle = SettingsLabel()
+    subtitle.set_markup("<small>%s</small>" % GLib.markup_escape_text(text))
+    subtitle.get_style_context().add_class("dim-label")
+
+    labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    labels.set_valign(Gtk.Align.CENTER)
+    labels.pack_start(title, False, False, 0)
+    labels.pack_start(subtitle, False, False, 0)
+
+    widget.pack_start(labels, True, True, 0)
+    widget.reorder_child(labels, 0)
