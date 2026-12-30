@@ -315,7 +315,7 @@
       <description>Properties of hotcorners, in the form functionality:hover-enabled:hover-delay. The order in which properties are displayed is top left, top right, bottom left, bottom right.</description>
     </key>
 
-    <key name="hotcorner-fullscreen" type="b"> 
+    <key name="hotcorner-fullscreen" type="b">
       <default>false</default>
       <summary>Enable hotcorners in fullscreen</summary>
       <description>
@@ -493,6 +493,24 @@
       <default>[]</default>
       <summary>Aliases for the Alt-F2 dialog</summary>
       <description>Aliases for use in the Alt-F2 dialog. This is a list of strings of the form a:b, where an instance of "a" is to be replaced with "b". Replacement is only performed on the first word.</description>
+    </key>
+
+    <key type="b" name="run-dialog-smart-completion">
+      <default>false</default>
+      <summary>Whether the run dialog (Alt-F2) suggests applications and commands while typing</summary>
+      <description>When enabled, the run dialog shows installed applications with their icons and matching commands as you type, commands first. When disabled, it completes file names with Tab only.</description>
+    </key>
+
+    <key type="i" name="run-dialog-max-results">
+      <range min="1" max="200"/>
+      <default>10</default>
+      <summary>Maximum number of suggestions shown in the run dialog</summary>
+    </key>
+
+    <key type="b" name="run-dialog-show-favorites">
+      <default>false</default>
+      <summary>Whether the run dialog shows the favorite applications</summary>
+      <description>When enabled with run-dialog-smart-completion, the run dialog lists the favorite applications while nothing is typed, and shows the favorites that match first among the suggestions.</description>
     </key>
 
     <key type="b" name="show-media-keys-osd">

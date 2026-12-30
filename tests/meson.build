@@ -18,6 +18,7 @@ tests = [
     'testcommon/ui.js',
     'unit/format.js',
     'unit/markup.js',
+    'unit/runCompletion.js',
     'unit/url.js',
     'testcommon/test.css',
 ]

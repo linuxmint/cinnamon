@@ -123,6 +123,29 @@
     padding-left: $base_padding * 2;
   }
 
+  // smart completion list
+  &-suggestions {
+    max-height: 20em;
+    margin-top: $base_margin;
+  }
+
+  &-suggestion-list { spacing: 2px; }
+
+  &-suggestion {
+    spacing: $base_padding * 2;
+    padding: $base_padding $base_padding * 2;
+    border-radius: $base_border_radius;
+
+    &:hover { background-color: $light_bg_color; }
+    &:selected { background-color: $lighter_bg_color; }
+  }
+
+  &-suggestion-detail {
+    @extend %caption;
+
+    color: $light_text_color;
+  }
+
   &-entry {
     @extend %entry;
 
