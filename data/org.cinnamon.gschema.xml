@@ -507,6 +507,12 @@
       <summary>Maximum number of suggestions shown in the run dialog</summary>
     </key>
 
+    <key type="b" name="run-dialog-show-favorites">
+      <default>false</default>
+      <summary>Whether the run dialog shows the favorite applications</summary>
+      <description>When enabled with run-dialog-smart-completion, the run dialog lists the favorite applications while nothing is typed, and shows the favorites that match first among the suggestions.</description>
+    </key>
+
     <key type="b" name="show-media-keys-osd">
       <default>true</default>
       <summary>Whether or not to show the media keys osd</summary>

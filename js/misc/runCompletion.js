@@ -105,8 +105,10 @@ function isCommandPosition(text) {
  * makeAppRecord:
  * @info (object): `name`, `keywords`, `description`, and optionally `argv`
  * (the command line, split), `executable` (base name, used when there is no
- * `argv`; ignored when it is one of WRAPPER_EXECUTABLES) and `detail` (shown
- * next to the name, defaults to the program the application starts)
+ * `argv`; ignored when it is one of WRAPPER_EXECUTABLES), `detail` (shown
+ * next to the name, defaults to the program the application starts) and
+ * `favoriteRank` (position among the favorite applications, -1 or missing
+ * when it is not one)
  * @payload: anything; handed back untouched in the suggestion
  *
  * Returns (object): an application record for buildSuggestions().
@@ -130,6 +132,7 @@ function makeAppRecord(info, payload) {
         detail: info.detail || executable,
         executable,
         commands,
+        favoriteRank: Number.isInteger(info.favoriteRank) && info.favoriteRank >= 0 ? info.favoriteRank : -1,
         normName: normalize(info.name),
         nameWords: words(info.name),
         keywordWords: words(info.keywords),
@@ -180,7 +183,8 @@ function _bestMatch(qualityFunc) {
 }
 
 function _compare(a, b) {
-    return a.tier - b.tier ||
+    return b.favorite - a.favorite ||
+           a.tier - b.tier ||
            a.quality - b.quality ||
            a.name.length - b.name.length ||
            a.name.localeCompare(b.name);
@@ -192,6 +196,7 @@ function _compare(a, b) {
  * @sources (object): `apps` (records from makeAppRecord()) and `commands`
  * (array of command names found in PATH)
  * @options (object): `limit` (maximum number of suggestions, 0 for no limit)
+ * and `favoritesFirst` (put the matching favorite applications first)
  *
  * Returns (array): suggestions, best first. Each one has `kind` ('app' or
  * 'command'), `name`, `detail`, `completion` (the entry text for a command,
@@ -222,6 +227,7 @@ function buildSuggestions(text, sources, options) {
             completion: null,
             criterion: CRITERIA[match[0]],
             payload: record.payload,
+            favorite: !!options.favoritesFirst && record.favoriteRank >= 0,
             tier: match[0],
             quality: match[1]
         });
@@ -242,6 +248,7 @@ function buildSuggestions(text, sources, options) {
             completion: command + ' ',
             criterion: CRITERIA[match[0]],
             payload: null,
+            favorite: false,
             tier: match[0],
             quality: match[1]
         });
@@ -251,4 +258,25 @@ function buildSuggestions(text, sources, options) {
 
     let limit = options.limit || 0;
     return limit > 0 ? results.slice(0, limit) : results;
+}
+
+/**
+ * favoriteSuggestions:
+ * @apps (array): records from makeAppRecord()
+ *
+ * Returns (array): the favorite applications, in favorites order, as
+ * suggestions shaped like those of buildSuggestions(), for an empty entry.
+ */
+function favoriteSuggestions(apps) {
+    return (apps || [])
+        .filter(record => record.favoriteRank >= 0)
+        .sort((a, b) => a.favoriteRank - b.favoriteRank)
+        .map(record => ({
+            kind: 'app',
+            name: record.name,
+            detail: record.detail,
+            completion: null,
+            criterion: 'favorite',
+            payload: record.payload
+        }));
 }

@@ -6,6 +6,7 @@ from xapp.GSettingsWidgets import *
 SCHEMA = "org.cinnamon"
 SMART_KEY = "run-dialog-smart-completion"
 MAX_RESULTS_KEY = "run-dialog-max-results"
+SHOW_FAVORITES_KEY = "run-dialog-show-favorites"
 
 SMART_DEP_KEY = "%s/%s" % (SCHEMA, SMART_KEY)
 
@@ -61,6 +62,18 @@ class Module:
                 ),
             )
             section.add_row(spin)
+
+            favorites = GSettingsSwitch(
+                _("Show favorites"), SCHEMA, SHOW_FAVORITES_KEY, dep_key=SMART_DEP_KEY
+            )
+            _add_subtitle(
+                favorites,
+                _(
+                    "Show your favorite applications when the run dialog opens, "
+                    "and list the favorites that match first while you type."
+                ),
+            )
+            section.add_row(favorites)
 
 
 def _add_subtitle(widget, text):

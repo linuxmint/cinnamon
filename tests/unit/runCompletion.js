@@ -8,11 +8,10 @@ const assertEquals = JsUnit.assertEquals;
 const RunCompletion = imports.misc.runCompletion;
 
 function app(name, keywords, description, executable, detail, argv) {
-    return RunCompletion.makeAppRecord({ name, keywords, description, executable, detail, argv },
-                                       { id: name });
+    return { name, keywords, description, executable, detail, argv };
 }
 
-const APPS = [
+const APP_INFOS = [
     app('Firefox', 'Internet;WWW;Browser;Web;Explorer', 'Browse the World Wide Web', 'firefox'),
     app('Files', 'folder;manager;explore;disk', 'Access and organize files', 'nemo'),
     app('Terminal', 'shell;prompt;command;commandline', 'Use the command line', 'gnome-terminal'),
@@ -27,14 +26,24 @@ const APPS = [
     app('Sound Recorder', '', '', 'gnome-sound-recorder'),
 ];
 
+// App records, with @favorites (app names, in favorites order) marked as favorites
+function records(favorites = []) {
+    return APP_INFOS.map(info => RunCompletion.makeAppRecord(
+        Object.assign({ favoriteRank: favorites.indexOf(info.name) }, info), { id: info.name }));
+}
+
+const APPS = records();
+
 const COMMANDS = ['ls', 'lsblk', 'lsof', 'firefox', 'nemo', 'fish', 'fig', 'libreoffice',
                   'less', 'spotify', 'ls', 'env', 'tenacity', 'deluge', 'deluge-gtk',
                   'deluge-console', 'vscodium', 'codium', 'sound-recorder'];
 
 function names(query, options = {}) {
     let limit = options.limit || 0;
-    return RunCompletion.buildSuggestions(query, { apps: APPS, commands: COMMANDS },
-                                          { limit }).map(s => s.name);
+    let apps = options.favorites ? records(options.favorites) : APPS;
+    let favoritesFirst = !!options.favoritesFirst;
+    return RunCompletion.buildSuggestions(query, { apps, commands: COMMANDS },
+                                          { limit, favoritesFirst }).map(s => s.name);
 }
 
 function assertList(message, expected, actual) {
@@ -120,3 +129,29 @@ assertEquals('explicit app detail kept', 'com.spotify.Client',
 // Limit
 assertEquals('limit applied', 2, names('l', { limit: 2 }).length);
 assertEquals('limit 0 means no limit', true, names('l').length > 2);
+
+// Favorites on an empty entry
+let favorites = RunCompletion.favoriteSuggestions(records(['Terminal', 'Firefox']));
+assertList('all favorites, in favorites order', ['Terminal', 'Firefox'], favorites.map(s => s.name));
+assertEquals('a favorite is an app suggestion', 'app', favorites[0].kind);
+assertEquals('favorite payload kept', 'Terminal', favorites[0].payload.id);
+assertEquals('favorite detail kept', 'gnome-terminal', favorites[0].detail);
+assertList('no favorites, no suggestions', [], RunCompletion.favoriteSuggestions(APPS));
+assertList('missing rank is not a favorite', [],
+           RunCompletion.favoriteSuggestions([RunCompletion.makeAppRecord({ name: 'X' }, null)]));
+
+// Favorites first while typing
+assertList('matching favorite first, then the usual ranking',
+           ['Firefox', 'fig', 'fish', 'Files'],
+           names('fi', { favorites: ['Firefox'], favoritesFirst: true }));
+assertList('favorites ignored unless favoritesFirst',
+           ['fig', 'fish', 'Files', 'Firefox'], names('fi', { favorites: ['Firefox'] }));
+assertList('matching favorites ranked among themselves by match',
+           ['Files', 'Firefox', 'fig', 'fish'],
+           names('fi', { favorites: ['Firefox', 'Files'], favoritesFirst: true }));
+assertList('favorite that does not match is not shown',
+           ['ls', 'lsof', 'lsblk'], names('ls', { favorites: ['Terminal'], favoritesFirst: true }));
+assertList('limit keeps the favorites first',
+           ['Firefox'], names('fi', { favorites: ['Firefox'], favoritesFirst: true, limit: 1 }));
+assertList('command of a favorite is still hidden behind it',
+           ['Firefox'], names('fire', { favorites: ['Firefox'], favoritesFirst: true }));

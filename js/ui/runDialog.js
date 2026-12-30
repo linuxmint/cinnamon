@@ -18,6 +18,7 @@ const CinnamonEntry = imports.ui.cinnamonEntry;
 const Util = imports.misc.util;
 const History = imports.misc.history;
 const RunCompletion = imports.misc.runCompletion;
+const AppFavorites = imports.ui.appFavorites;
 
 const MAX_FILE_DELETED_BEFORE_INVALID = 10;
 
@@ -35,6 +36,7 @@ const ALIASES_KEY = 'run-dialog-aliases';
 
 const SMART_COMPLETION_KEY = 'run-dialog-smart-completion';
 const MAX_RESULTS_KEY = 'run-dialog-max-results';
+const SHOW_FAVORITES_KEY = 'run-dialog-show-favorites';
 
 const MAX_COMPLETIONS = 40;
 
@@ -213,6 +215,7 @@ class RunDialog extends ModalDialog.ModalDialog {
         this._appRecords = [];
         this._commandNames = [];
         this._maxResults = MAX_COMPLETIONS;
+        this._showFavorites = false;
 
         let defaultDescriptionText = _("Press ESC to close");
 
@@ -455,7 +458,8 @@ class RunDialog extends ModalDialog.ModalDialog {
      *
      * While typing, a list of suggestions is shown below the entry: installed
      * applications and commands from PATH for the first word, files and
-     * folders otherwise. Nothing is selected until the user presses Down or
+     * folders otherwise. With "Show favorites", the favorite applications are
+     * listed while nothing is typed, and come first among the suggestions. Nothing is selected until the user presses Down or
      * Tab, so Enter runs what was typed. A selected application is launched
      * on Enter; a selected command or path is put in the entry.
      */
@@ -565,11 +569,24 @@ class RunDialog extends ModalDialog.ModalDialog {
 
     _loadSmartSources() {
         this._maxResults = global.settings.get_int(MAX_RESULTS_KEY);
-        this._appRecords = Cinnamon.AppSystem.get_default().get_all().map(app => this._makeAppRecord(app));
+        this._showFavorites = global.settings.get_boolean(SHOW_FAVORITES_KEY);
+
+        // Position of each favorite application, by app id
+        let favoriteRanks = new Map();
+        if (this._showFavorites) {
+            AppFavorites.getAppFavorites().getFavorites().forEach((app, rank) => {
+                favoriteRanks.set(app.get_id(), rank);
+            });
+        }
+
+        this._appRecords = Cinnamon.AppSystem.get_default().get_all().map(app => {
+            let rank = favoriteRanks.get(app.get_id());
+            return this._makeAppRecord(app, rank === undefined ? -1 : rank);
+        });
         this._commandNames = this._loadCommandNames();
     }
 
-    _makeAppRecord(app) {
+    _makeAppRecord(app, favoriteRank) {
         let info = app.get_app_info();
         let argv = [];
         let executable = '';
@@ -596,7 +613,8 @@ class RunDialog extends ModalDialog.ModalDialog {
             argv,
             executable,
             // The program of a flatpak is its id, already shown this way.
-            detail: app.get_is_flatpak() ? app.get_flatpak_app_id() || '' : ''
+            detail: app.get_is_flatpak() ? app.get_flatpak_app_id() || '' : '',
+            favoriteRank
         }, app);
     }
 
@@ -633,8 +651,17 @@ class RunDialog extends ModalDialog.ModalDialog {
     _refreshSuggestions() {
         let text = this._typedText;
 
-        if (text.trim() == '' || !global.settings.get_boolean(SHOW_COMPLETIONS_KEY)) {
+        if (!global.settings.get_boolean(SHOW_COMPLETIONS_KEY)) {
             this._clearSuggestions();
+            return;
+        }
+
+        // Nothing typed: the favorite applications, if they are to be shown
+        if (text.trim() == '') {
+            if (this._showFavorites)
+                this._showSuggestions(RunCompletion.favoriteSuggestions(this._appRecords));
+            else
+                this._clearSuggestions();
             return;
         }
 
@@ -644,7 +671,8 @@ class RunDialog extends ModalDialog.ModalDialog {
                 apps: this._appRecords,
                 commands: this._commandNames
             }, {
-                limit: this._maxResults
+                limit: this._maxResults,
+                favoritesFirst: this._showFavorites
             });
         } else {
             suggestions = this._pathSuggestions(text);
@@ -911,8 +939,11 @@ class RunDialog extends ModalDialog.ModalDialog {
         if (this._lockdownSettings.get_boolean(DISABLE_COMMAND_LINE_KEY))
             return;
 
-        if (this._smart)
+        if (this._smart) {
             this._loadSmartSources();
+            // Shows the favorites, if they are to be shown
+            this._refreshSuggestions();
+        }
 
         super.open();
     }
