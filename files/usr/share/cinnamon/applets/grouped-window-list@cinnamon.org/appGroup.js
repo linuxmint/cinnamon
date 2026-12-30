@@ -285,6 +285,11 @@ class AppGroup {
     }
 
     setIcon(metaWindow) {
+        // Swapping the icon can resize the panel, which calls back into here
+        // before the swap is done. A second swap at that point would leave an
+        // extra icon in iconBox, and Cinnamon aborts when it is destroyed.
+        if (this.settingIcon) return;
+
         let icon;
 
         if (this.groupState.app) {
@@ -317,10 +322,19 @@ class AppGroup {
             }
         }
 
-        const oldChild = this.iconBox.get_child();
-        this.iconBox.set_child(icon);
+        const iconSize = this.iconSize;
+        this.settingIcon = true;
+        try {
+            const oldChild = this.iconBox.get_child();
+            this.iconBox.set_child(icon);
 
-        if (oldChild) oldChild.destroy();
+            if (oldChild) oldChild.destroy();
+        } finally {
+            this.settingIcon = false;
+        }
+
+        // A call that arrived during the swap may have changed the size.
+        if (this.iconSize !== iconSize) this.setIcon(metaWindow);
     }
 
     setText(text) {
