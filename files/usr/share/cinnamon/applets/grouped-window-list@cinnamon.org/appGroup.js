@@ -21,7 +21,8 @@ const {
     MAX_BUTTON_WIDTH,
     BUTTON_BOX_ANIMATION_TIME,
     RESERVE_KEYS,
-    TitleDisplay
+    TitleDisplay,
+    ThumbnailSortOrder
 } = Me.imports.constants;
 
 const _reLetterRtl = new RegExp("\\p{Script=Hebrew}|\\p{Script=Arabic}", "u");
@@ -1089,7 +1090,7 @@ var AppGroup = class AppGroup {
         }
         this.onFocusChange(hasFocus);
 
-        if (this.state.settings.sortThumbs && this.hoverMenu) {
+        if (Number(this.state.settings.sortThumbs) === ThumbnailSortOrder.LastFocused && this.hoverMenu) {
             this.hoverMenu.addThumbnail(metaWindow);
         }
     }

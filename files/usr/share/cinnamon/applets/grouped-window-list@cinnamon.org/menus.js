@@ -16,7 +16,8 @@ const {
     CLOSED_BUTTON_STYLE,
     OPACITY_OPAQUE,
     RESERVE_KEYS,
-    FavType
+    FavType,
+    ThumbnailSortOrder
 } = Me.imports.constants;
 
 const convertRange = function(value, r1, r2) {
@@ -1063,6 +1064,7 @@ var AppThumbnailHoverMenu = class AppThumbnailHoverMenu extends PopupMenu.PopupM
             this.groupState.tooltip.show();
         } else {
             if (force || this.state.settings.onClickThumbs) this.addQueuedThumbnails();
+            if (!this.isOpen) this.sortThumbnails();
             this.state.set({thumbnailMenuOpen: true});
             super.open(this.state.settings.animateThumbs);
         }
@@ -1184,8 +1186,32 @@ var AppThumbnailHoverMenu = class AppThumbnailHoverMenu extends PopupMenu.PopupM
         }
     }
 
+    sortThumbnails() {
+        // Called when the menu opens and whenever a thumbnail is added, so the order is the
+        // same for horizontal thumbnails and the vertical list. Titles that change while the
+        // menu is shown are picked up on the next open, so the list doesn't jump around.
+        // The last focused order is maintained in addThumbnail.
+        const sortOrder = Number(this.state.settings.sortThumbs);
+        if (sortOrder === ThumbnailSortOrder.Alphabetical) {
+            // Ignore leading symbols such as status indicators in window titles
+            const getSortKey = (thumbnail) => (thumbnail.metaWindow.get_title() || '').replace(/^[^\p{L}\p{N}]+/u, '');
+            this.appThumbnails.sort((a, b) =>
+                getSortKey(a).localeCompare(getSortKey(b), undefined, {sensitivity: 'accent', numeric: true})
+            );
+        } else if (sortOrder === ThumbnailSortOrder.Opened) {
+            const {metaWindows} = this.groupState;
+            this.appThumbnails.sort((a, b) => metaWindows.indexOf(a.metaWindow) - metaWindows.indexOf(b.metaWindow));
+        } else {
+            return;
+        }
+        this.appThumbnails.forEach((thumbnail, i) => {
+            thumbnail.index = i;
+            this.thumbnailBox.set_child_at_index(thumbnail.actor, i);
+        });
+    }
+
     addThumbnail(metaWindow) {
-        if (this.state.settings.sortThumbs) {
+        if (Number(this.state.settings.sortThumbs) === ThumbnailSortOrder.LastFocused) {
             this.appThumbnails.sort(function(a, b) {
                 if (!a.metaWindow || !b.metaWindow) {
                     return -1;
@@ -1205,6 +1231,7 @@ var AppThumbnailHoverMenu = class AppThumbnailHoverMenu extends PopupMenu.PopupM
             this.thumbnailBox.insert_actor(thumbnail.actor, -1);
             // Refresh thumbnail indices and visual order after adding a window.
             this.updateThumbnails(thumbnail.index);
+            this.sortThumbnails();
         } else if (this.appThumbnails[refThumb]) {
             this.appThumbnails[refThumb].index = refThumb;
             this.appThumbnails[refThumb].metaWindow = metaWindow;
