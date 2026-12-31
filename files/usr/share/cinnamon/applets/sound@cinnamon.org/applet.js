@@ -121,10 +121,21 @@ class VolumeSlider extends PopupMenu.PopupSliderMenuItem {
         this.addActor(this.icon, {span: 0});
         this.addActor(this._slider, {span: -1, expand: true});
 
+        this._streamSignalIds = [];
+        this.connect("destroy", () => this._disconnectStream());
+
         this.connectWithStream(stream);
     }
 
+    _disconnectStream() {
+        this._streamSignalIds.forEach(id => this.stream.disconnect(id));
+        this._streamSignalIds = [];
+    }
+
     connectWithStream(stream) {
+        // This runs on every device update, often with the same stream
+        this._disconnectStream();
+
         if (!stream) {
             this.actor.hide();
             this.stream = null;
@@ -134,12 +145,10 @@ class VolumeSlider extends PopupMenu.PopupSliderMenuItem {
             this.isMic = stream instanceof Cvc.MixerSource || stream instanceof Cvc.MixerSourceOutput;
             this.isOutputSink = stream instanceof Cvc.MixerSink;
 
-            let mutedId = stream.connect("notify::is-muted", () => this._update());
-            let volumeId = stream.connect("notify::volume", () => this._update());
-            this.connect("destroy", () => {
-                stream.disconnect(mutedId);
-                stream.disconnect(volumeId);
-            });
+            this._streamSignalIds = [
+                stream.connect("notify::is-muted", () => this._update()),
+                stream.connect("notify::volume", () => this._update())
+            ];
         }
 
         this._update();
