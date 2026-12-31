@@ -385,7 +385,7 @@ class GroupedWindowListApplet extends Applet.Applet {
     }
 
     on_panel_edit_mode_changed() {
-        this.state.set({panelEditMode: !this.state.panelEditMode});
+        this.state.set({panelEditMode: global.settings.get_boolean('panel-edit-mode')});
         this.workspaces.forEach( workspace => {
             workspace.appGroups.forEach( appGroup => {
                 if (appGroup.hoverMenu) appGroup.hoverMenu.actor.reactive = !this.state.panelEditMode;
