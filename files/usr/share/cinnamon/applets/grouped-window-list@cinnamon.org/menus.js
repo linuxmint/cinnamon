@@ -456,7 +456,7 @@ class WindowThumbnailDraggable extends DND._Draggable {
     _setDragActorPosition() {
         const [x, y] = this.menu.scrollView.get_transformed_position();
         const [width, height] = this.menu.scrollView.get_transformed_size();
-        const [dragWidth, dragHeight] = this._dragActor.get_transformed_size();
+        const [dragWidth, dragHeight] = this._dragActor.get_size();
         this._dragActor.set_position(
             Math.max(x, Math.min(this._dragX + this._dragOffsetX, x + width - dragWidth)),
             Math.max(y, Math.min(this._dragY + this._dragOffsetY, y + height - dragHeight))

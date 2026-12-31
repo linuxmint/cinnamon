@@ -63,7 +63,7 @@ test('drag image stays inside parent bounds in all directions', () => {
     const d=Object.create(Draggable.prototype);
     d.menu={scrollView:{get_transformed_position:()=>[100,200],get_transformed_size:()=>[300,400]}};
     let position;
-    d._dragActor={get_transformed_size:()=>[80,60],set_position:(x,y)=>position=[x,y]};
+    d._dragActor={get_size:()=>[80,60],set_position:(x,y)=>position=[x,y]};
     d._dragOffsetX=-10; d._dragOffsetY=-20;
     for (const [x,y,expected] of [[0,0,[100,200]],[1000,1000,[320,540]],[200,300,[190,280]]]) {
         d._dragX=x;d._dragY=y;d._setDragActorPosition();assert.deepEqual(position,expected);
