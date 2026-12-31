@@ -7,7 +7,7 @@ const context = {
         ui: {main: {}, dnd: {_Draggable: class {}, DragMotionResult: {NO_DROP: 0, MOVE_DROP: 2}},
             popupMenu: {PopupMenu: class {}, PopupMenuManager: class {}},
             applet: {AppletPopupMenu: class {}}, extension: {getCurrentExtension: () => ({imports: {constants: {}}})}},
-        misc: {signalManager: {}, windowUtils: {}, util: {}}, mainloop: {}},
+        misc: {signalManager: {SignalManager: class {connect() {}}}, windowUtils: {}, util: {}}, mainloop: {}},
     global: {ui_scale: 1}, setTimeout: noop
 };
 vm.createContext(context);
@@ -101,5 +101,19 @@ test('insertion marker stays within the scrolled viewport', () => {
     assert.deepEqual(size, [100, 2]);
     m.handleDragOver(m.draggedThumbnail, null, 50, 129);
     assert.deepEqual(position, [100, 328]);
+});
+test('drop target is not a nested menu', () => {
+    const actor = () => ({add_actor: noop, set_policy: noop, set_mouse_scrolling: noop, set_clip_to_allocation: noop,
+        get_hscroll_bar: () => ({get_adjustment: noop}), get_vscroll_bar: () => ({get_adjustment: noop})});
+    const {St} = context.imports.gi;
+    St.PolicyType = {};
+    St.BoxLayout = St.ScrollView = function() {return actor();};
+    Object.assign(Object.getPrototypeOf(Menu.prototype), {setCustomStyleClass: noop,
+        _init() {this.box = actor(); this._signals = {connect: noop};}});
+    const m = Object.create(Menu.prototype);
+    m._init({connect: noop, trigger: noop, settings: {}}, {metaWindows: [], connect: noop, trigger: noop});
+    assert.ok(!(m.scrollView._delegate instanceof Menu));
+    m.acceptDrop = (...args) => args.length;
+    assert.equal(m.scrollView._delegate.acceptDrop(1, 2, 3, 4, 5), 5);
 });
 console.log(`${count} preview ordering tests passed`);

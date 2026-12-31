@@ -956,7 +956,11 @@ var AppThumbnailHoverMenu = class AppThumbnailHoverMenu extends PopupMenu.PopupM
             this._signals.connect(adjustment, 'notify::page-size', () => this.updateScrollPolicy());
         }
 
-        this.scrollView._delegate = this;
+        // Not the menu itself: PopupMenuBase would treat it as a nested menu and recurse.
+        this.scrollView._delegate = {
+            handleDragOver: (...args) => this.handleDragOver(...args),
+            acceptDrop: (...args) => this.acceptDrop(...args)
+        };
         this.draggedThumbnail = null;
         this.dropMarker = null;
         this.appThumbnails = [];
@@ -1044,11 +1048,6 @@ var AppThumbnailHoverMenu = class AppThumbnailHoverMenu extends PopupMenu.PopupM
         }
         this.dropMarker.show();
         return DND.DragMotionResult.MOVE_DROP;
-    }
-
-    cancelDrag() {
-        // DND calls this on the fixed target after Escape. The order is only
-        // changed by acceptDrop, so cancellation has nothing to undo.
     }
 
     acceptDrop(source, actor, x, y, time) {
