@@ -6,6 +6,7 @@
   border-radius: $modal_dialog_radius;
   border: 1px solid $borders_color;
   padding: $base_padding * 3;
+  box-shadow: 0px 0px 10px transparentize(black, 0.6);
 
   .dialog-content-box {
     margin-top: $base_margin * 2;
