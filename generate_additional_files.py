@@ -1,13 +1,14 @@
 #!/usr/bin/python3
-
+# Imports, check the documentation for those you do not know
 import os
 import gettext
 from mintcommon import additionalfiles
-
+# Variable declarations
 DOMAIN = "cinnamon"
 PATH = "/usr/share/locale"
-
+# Defining language,in this case is English
 os.environ['LANGUAGE'] = "en_US.UTF-8"
+# Definining text language in the cinnamon environment
 gettext.install(DOMAIN, PATH)
 
 prefix = """[Desktop Entry]
@@ -19,7 +20,7 @@ Categories=Settings;
 StartupNotify=false
 OnlyShowIn=X-Cinnamon;
 """
-
+##### Defining system settings for cinnamon #######
 additionalfiles.generate(DOMAIN, PATH, "files/usr/share/applications/cinnamon-settings.desktop", prefix,
     _("System Settings"),
     _("Control Center"),
