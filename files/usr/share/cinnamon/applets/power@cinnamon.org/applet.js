@@ -1,10 +1,11 @@
 const Applet = imports.ui.applet;
 const Clutter = imports.gi.Clutter;
+const GObject = imports.gi.GObject;
 const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
 const Interfaces = imports.misc.interfaces
-const Lang = imports.lang;
 const LoginManager = imports.misc.loginManager;
+const Pango = imports.gi.Pango;
 const PowerUtils = imports.misc.powerUtils;
 const St = imports.gi.St;
 const Tooltips = imports.ui.tooltips;
@@ -66,37 +67,62 @@ class DeviceItem extends PopupMenu.PopupBaseMenuItem {
 
         let [device_id, vendor, model, device_kind, icon, percentage, state, battery_level, time] = device;
 
-        this._box = new St.BoxLayout({ style_class: 'popup-device-menu-item' });
-        this._vbox = new St.BoxLayout({ style_class: 'popup-device-menu-item', vertical: true });
+        this._box = new St.BoxLayout({
+            style_class: 'power-device',
+        });
+        this._vbox = new St.BoxLayout({
+            style_class: 'power-device',
+            vertical: true,
+        });
 
         let description = getDeviceDescription(device, aliases);
 
         let statusLabel = null;
 
         if (battery_level == UPDeviceLevel.NONE) {
-            this.label = new St.Label({ text: "%d%% %s".format(Math.round(percentage), description) });
-            statusLabel = new St.Label({ text: "%s".format(status), style_class: 'popup-inactive-menu-item' });
+            this.label = new St.Label({
+                text: "%d%% %s".format(Math.round(percentage), description),
+                style_class: 'device-name',
+            });
+            statusLabel = new St.Label({
+                text: "%s".format(status),
+                style_class: 'device-status',
+            });
         } else {
-            this.label = new St.Label({ text: "%s".format(description) });
-            statusLabel = new St.Label({ text: "%s".format(PowerUtils.deviceLevelToString(battery_level)), style_class: 'popup-inactive-menu-item' });
+            this.label = new St.Label({
+                text: "%s".format(description),
+                style_class: 'device-name',
+            });
+            statusLabel = new St.Label({
+                text: "%s".format(PowerUtils.deviceLevelToString(battery_level)),
+                style_class: 'device-status',
+            });
         }
 
         let device_icon = PowerUtils.deviceKindToIcon(device_kind, icon);
         if (device_icon == icon) {
-            this._icon = new St.Icon({ gicon: Gio.icon_new_for_string(icon), icon_type: St.IconType.SYMBOLIC, style_class: 'popup-menu-icon' });
+            this._icon = new St.Icon({
+                gicon: Gio.icon_new_for_string(icon),
+                icon_type: St.IconType.SYMBOLIC,
+                icon_size: 24,
+                style_class: 'device-icon',
+            });
         }
         else {
-            this._icon = new St.Icon({ icon_name: device_icon, icon_type: St.IconType.SYMBOLIC, icon_size: 16 });
+            this._icon = new St.Icon({
+                icon_name: device_icon,
+                icon_type: St.IconType.SYMBOLIC,
+                icon_size: 24,
+                style_class: 'device-icon',
+            });
         }
 
-        this._box.add_actor(this._icon);
-        this._box.add_actor(this.label);
+        this._box.add_child(this._icon);
+        this._vbox.add_child(this.label);
+        this._vbox.add_child(statusLabel);
+        this._box.add_child(this._vbox);
 
-        this._vbox.add_actor(this._box);
-        this._vbox.add_actor(statusLabel);
-
-        this.addActor(this._vbox);
-
+        this.addActor(this._box);
     }
 }
 
@@ -120,10 +146,19 @@ class BrightnessSlider extends PopupMenu.PopupSliderMenuItem {
             this._seeking = false;
         });
 
-        this.icon = new St.Icon({ icon_name: icon, icon_type: St.IconType.SYMBOLIC, icon_size: 16 });
+        const hbox = new St.BoxLayout({ style_class: 'power-device' });
+        this.icon = new St.Icon({
+            style_class: 'device-icon',
+            icon_name: icon,
+            icon_type: St.IconType.SYMBOLIC,
+            icon_size: 24,
+        });
+        hbox.add_child(this.icon);
+
         this.removeActor(this._slider);
-        this.addActor(this.icon, { span: 0 });
-        this.addActor(this._slider, { span: -1, expand: true });
+        hbox.add_child(this._slider);
+        this._slider.set_x_expand(true);
+        this.addActor(hbox,  { span: -1, expand: true });
 
         this.label = label;
         this.tooltipText = label;
@@ -270,6 +305,71 @@ class BrightnessSlider extends PopupMenu.PopupSliderMenuItem {
     }
 }
 
+var ProfilesLayout = GObject.registerClass(
+class ProfilesLayout extends St.BoxLayout {
+    _init() {
+        super._init({
+            style_class: 'profiles-layout',
+            vertical: true,
+        });
+
+        this._buttonBox = new St.BoxLayout({
+            layout_manager: new Clutter.BoxLayout({
+                homogeneous: true,
+                spacing: 6,
+            }),
+        });
+        this.add_child(this._buttonBox);
+    }
+
+    addButton(profileName, checked) {
+        let iconName = 'balanced';
+        let text;
+        if (profileName === 'Balanced') {
+            iconName = 'xsi-power-profile-balanced-symbolic';
+            text = _("Balanced");
+        }
+        if (profileName === 'Performance') {
+            iconName = 'xsi-power-profile-performance-symbolic';
+            text = _("Performance");
+        }
+        if (profileName === 'Power Saver') {
+            iconName = 'xsi-power-profile-power-saver-symbolic';
+            text = _("Power Saver");
+        }
+
+        const layout = new St.BoxLayout({
+            vertical: true,
+        });
+
+        const icon = new St.Icon ({
+            icon_name: iconName,
+            icon_type: St.IconType.SYMBOLIC,
+        });
+
+        const button = new St.Button({
+            style_class: 'icon-button',
+            toggle_mode: true,
+            checked: checked,
+        });
+        button.set_x_align(Clutter.ActorAlign.CENTER);
+        button.child = icon;
+
+        const label = new St.Label({
+            style_class: 'profile-label',
+            text: text,
+        });
+        label.set_x_align(Clutter.ActorAlign.CENTER);
+        label.clutter_text.set_ellipsize(Pango.EllipsizeMode.NONE);
+
+        layout.add_child(button);
+        layout.add_child(label);
+        this._buttonBox.add_child(layout);
+
+        return button;
+    }
+});
+
 class CinnamonPowerApplet extends Applet.TextIconApplet {
     constructor(metadata, orientation, panel_height, instanceId) {
         super(orientation, panel_height, instanceId);
@@ -289,7 +389,10 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
 
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this.menu = new Applet.AppletPopupMenu(this, orientation);
+        this.menu.setCustomStyleClass('power-applet');
         this.menuManager.addMenu(this.menu);
+
+        this._applet_context_menu.addSettingsAction(_("Power Settings"), 'power');
 
         this.aliases = global.settings.get_strv("device-aliases");
 
@@ -300,14 +403,12 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
-        this.brightness = new BrightnessSlider(this, _("Brightness"), "display-brightness", BrightnessBusName, 0, () => {
+        this.brightness = new BrightnessSlider(this, _("Brightness"), "display-brightness-symbolic", BrightnessBusName, 0, () => {
             this._updateAmbientVisibility();
             this._brightnessPropsId = this.brightness.proxy.connect("g-properties-changed",
                 () => this._updateAmbientVisibility());
         });
-        this.keyboard = new BrightnessSlider(this, _("Keyboard backlight"), "keyboard-brightness", KeyboardBusName, 0);
         this.menu.addMenuItem(this.brightness);
-        this.menu.addMenuItem(this.keyboard);
 
         this._ambientItem = new PopupMenu.PopupSwitchMenuItem(_("Adjust automatically"), false);
         this._ambientItem.actor.hide();
@@ -321,6 +422,11 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
             this._ambientItem.setToggleState(this._csdSettings.get_boolean("ambient-enabled"));
         });
 
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        this.keyboard = new BrightnessSlider(this, _("Keyboard backlight"), "keyboard-brightness-symbolic", KeyboardBusName, 0);
+        this.menu.addMenuItem(this.keyboard);
+
         this._profilesProxy = null;
         this._profilesSeparator = new PopupMenu.PopupSeparatorMenuItem();
         this._profilesSeparator.actor.hide();
@@ -329,11 +435,7 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
         this.menu.addMenuItem(this.contentSection);
         this._connectPowerProfiles();
 
-        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-
-        this.menu.addSettingsAction(_("Power Settings"), 'power');
-
-        this.actor.connect("scroll-event", Lang.bind(this, this._onScrollEvent));
+        this.actor.connect("scroll-event", this._onScrollEvent.bind(this));
 
         this._proxy = null;
 
@@ -341,7 +443,7 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
             () => this._onPanelEditModeChanged());
 
         this.csd_power_watch_id = Gio.bus_watch_name(Gio.BusType.SESSION, "org.cinnamon.SettingsDaemon.Power", 0, (c, name) => {
-            Interfaces.getDBusProxyAsync("org.cinnamon.SettingsDaemon.Power", Lang.bind(this, function (proxy, error) {
+            Interfaces.getDBusProxyAsync("org.cinnamon.SettingsDaemon.Power", (proxy, error) => {
                 Gio.bus_unwatch_name(this.csd_power_watch_id);
                 this.csd_power_watch_id = 0;
 
@@ -362,7 +464,7 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
                 this.settings.bind("showmulti", "showmulti", this._devicesChanged);
 
                 this._devicesChanged();
-            }));
+            });
         }, null);
 
         this._loginManager = LoginManager.getLoginManager();
@@ -582,23 +684,24 @@ class CinnamonPowerApplet extends Applet.TextIconApplet {
     }
 
     _updateProfile() {
-        this.contentSection.removeAll();
+        this.profileLayout?.destroy();
+
+        this.profileLayout = new ProfilesLayout();
+        this.contentSection.actor.add_child(this.profileLayout);
 
         for (let profileNum = 0; profileNum < this.Profiles.length; profileNum++) {
             let profileName = this.Profiles[profileNum].Profile.unpack();
             let item;
             if (profileName == this.ActiveProfile) {
                 this.profileIndex = profileNum;
-                item = new PopupMenu.PopupMenuItem(POWER_PROFILES[profileName], { style_class: 'popup-device-menu-item', reactive: false });
-                item.setShowDot(true);
+                item = this.profileLayout.addButton(POWER_PROFILES[profileName], true);
             } else {
-                item = new PopupMenu.PopupMenuItem(POWER_PROFILES[profileName]);
-                item.connect("activate", Lang.bind(this, function () {
+                item = this.profileLayout.addButton(POWER_PROFILES[profileName], false);
+                item.connect('clicked', () => {
                     this._changeProfile(profileName);
                     this.menu.toggle();
-                }));
+                });
             }
-            this.contentSection.addMenuItem(item);
         }
     }
 
