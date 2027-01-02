@@ -1,7 +1,7 @@
 // -*- mode: js; js-indent-level: 4; indent-tabs-mode: nil -*-
 /* exported KeyboardManager */
 
-const { Clutter, Gio, GLib, GObject, Meta, St } = imports.gi;
+const { Cinnamon, Clutter, Gio, GLib, GObject, Meta, St } = imports.gi;
 const Signals = imports.signals;
 
 const KeyboardManager = imports.ui.keyboardManager;
@@ -437,7 +437,7 @@ var Key = GObject.registerClass({
             if (!Meta.is_wayland_compositor())
                 return Clutter.EVENT_PROPAGATE;
 
-            const slot = event.get_event_sequence().get_slot();
+            const slot = Cinnamon.get_event_touch_id(event);
 
             if (!this._touchPressSlot &&
                 event.type() == Clutter.EventType.TOUCH_BEGIN) {
