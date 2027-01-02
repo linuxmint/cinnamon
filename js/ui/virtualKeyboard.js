@@ -853,6 +853,12 @@ var VirtualKeyboardManager = GObject.registerClass({
             if (device.device_type === Clutter.InputDeviceType.KEYBOARD_DEVICE)
                 return;
 
+            // Touches on Cinnamon's own UI are followed by events from a
+            // virtual pointer. The user is still using the touchscreen. Only
+            // physical devices have a device node.
+            if (Main.touchTranslator && !device.get_device_node())
+                return;
+
             this._lastDevice = device;
             this._syncEnabled();
         });

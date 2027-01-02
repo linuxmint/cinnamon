@@ -43,6 +43,7 @@ var DragDropResult = {
 
 var eventHandlerActor = null;
 var currentDraggable = null;
+let pressedDraggable = null; // has the pointer grab, but the drag may never start
 var dragMonitors = [];
 var targetMonitors = [];
 
@@ -74,6 +75,21 @@ function removeDragMonitor(monitor) {
 
 function isDragging() {
     return currentDraggable != null;
+}
+
+/**
+ * cancelPress:
+ *
+ * Gives up the current button press on a draggable, if there is one. A drag in
+ * progress snaps back. If it hasn't started yet, it won't.
+ */
+function cancelPress() {
+    if (currentDraggable) {
+        if (currentDraggable._dragInProgress)
+            currentDraggable._cancelDrag(null);
+    } else if (pressedDraggable) {
+        pressedDraggable.fakeRelease();
+    }
 }
 
 var _Draggable = class Draggable {
@@ -159,6 +175,7 @@ var _Draggable = class Draggable {
         this.drag_device.grab(this.actor);
         this._onEventId = this.actor.connect('event',
                                              this._onEvent.bind(this));
+        pressedDraggable = this;
     }
 
     _ungrabActor(event) {
@@ -173,6 +190,8 @@ var _Draggable = class Draggable {
 
         this.actor.disconnect(this._onEventId);
         this._onEventId = null;
+        if (pressedDraggable === this)
+            pressedDraggable = null;
     }
 
     _grabEvents(event) {
