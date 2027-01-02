@@ -1,7 +1,7 @@
 // -*- mode: js; js-indent-level: 4; indent-tabs-mode: nil -*-
 /* exported KeyboardManager */
 
-const { Clutter, Gio, GLib, GObject, Meta, St } = imports.gi;
+const { Cinnamon, Clutter, Gio, GLib, GObject, Meta, St } = imports.gi;
 const Signals = imports.signals;
 
 const KeyboardManager = imports.ui.keyboardManager;
@@ -437,7 +437,7 @@ var Key = GObject.registerClass({
             if (!Meta.is_wayland_compositor())
                 return Clutter.EVENT_PROPAGATE;
 
-            const slot = event.get_event_sequence().get_slot();
+            const slot = Cinnamon.get_event_touch_id(event);
 
             if (!this._touchPressSlot &&
                 event.type() == Clutter.EventType.TOUCH_BEGIN) {
@@ -851,6 +851,12 @@ var VirtualKeyboardManager = GObject.registerClass({
         this._lastDevice = null;
         Meta.get_backend().connect('last-device-changed', (backend, device) => {
             if (device.device_type === Clutter.InputDeviceType.KEYBOARD_DEVICE)
+                return;
+
+            // Touches on Cinnamon's own UI are followed by events from a
+            // virtual pointer. The user is still using the touchscreen. Only
+            // physical devices have a device node.
+            if (Main.touchTranslator && !device.get_device_node())
                 return;
 
             this._lastDevice = device;

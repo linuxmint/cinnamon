@@ -630,6 +630,23 @@ cinnamon_get_event_state (ClutterEvent *event)
 }
 
 /**
+ * cinnamon_get_event_touch_id:
+ * @event: a #ClutterEvent
+ *
+ * Gets an id for the touch point that caused the event. It is the same for all
+ * events of a touch point, including the crossing events, and may be reused
+ * once the touch has ended. #ClutterEventSequence is opaque and has no
+ * accessors, so this can't be done from JavaScript.
+ *
+ * Return value: the id, or 0 if the event was not caused by a touch
+ */
+guint
+cinnamon_get_event_touch_id (ClutterEvent *event)
+{
+  return GPOINTER_TO_UINT (clutter_event_get_event_sequence (event));
+}
+
+/**
  * cinnamon_write_string_to_stream:
  * @stream: a #GOutputStream
  * @str: a UTF-8 string to write to @stream

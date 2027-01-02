@@ -56,6 +56,7 @@
  * @keybindingManager (KeybindingManager.KeybindingManager): The keybinding manager
  * @systrayManager (Systray.SystrayManager): The systray manager
  * @gesturesManager (GesturesManager.GesturesManager): Gesture support  from ToucheEgg.
+ * @touchTranslator (TouchTranslator.TouchTranslator): Makes touches on Cinnamon's UI act as pointer events in Wayland sessions, null on X11.
  *
  * @keyboardManager (KeyboardManager.KeyboardManager): Handle keyboard layouts.
  * 
@@ -137,6 +138,7 @@ const FcitxInputMethod = imports.misc.fcitxInputMethod;
 const IMFramework = imports.misc.imFramework;
 const ScreenRecorder = imports.ui.screenRecorder;
 const {GesturesManager} = imports.ui.gestures.gesturesManager;
+const {TouchTranslator} = imports.ui.touchTranslator;
 const {MonitorLabeler} = imports.ui.monitorLabeler;
 const {CinnamonPortalHandler} = imports.misc.portalHandlers;
 const {EndSessionDialog} = imports.ui.endSessionDialog;;
@@ -201,6 +203,7 @@ var systrayManager = null;
 var wmSettings = null;
 var pointerSwitcher = null;
 var gesturesManager = null;
+var touchTranslator = null;
 var keyboardManager = null;
 var workspace_names = [];
 
@@ -558,6 +561,11 @@ function start() {
         global.real_restart();
         return true;
     });
+
+    // On X11 the server emulates pointer events for touchscreens. This has to
+    // see events before any other handler can stop them.
+    if (Meta.is_wayland_compositor())
+        touchTranslator = new TouchTranslator();
 
     global.stage.connect('captured-event', _stageEventHandler);
 

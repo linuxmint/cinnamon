@@ -26,6 +26,9 @@ char    *cinnamon_util_format_date                (const char       *format,
 ClutterModifierType
          cinnamon_get_event_state                 (ClutterEvent     *event);
 
+guint
+         cinnamon_get_event_touch_id              (ClutterEvent     *event);
+
 gboolean cinnamon_write_string_to_stream          (GOutputStream    *stream,
                                                 const char       *str,
                                                 GError          **error);
