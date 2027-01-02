@@ -18,6 +18,7 @@ const MprisPlayerModule = imports.misc.mprisPlayer;
 const AlbumArt = imports.misc.albumArt;
 
 const MEDIA_PLAYER_2_PLAYER_NAME = "org.mpris.MediaPlayer2.Player";
+const HIDDEN_SOUND_DEVICES_KEY = "hidden-sound-devices";
 
 // how long to show the output icon when volume is adjusted during media playback.
 const OUTPUT_ICON_SHOW_TIME_SECONDS = 3;
@@ -941,6 +942,19 @@ class CinnamonSoundApplet extends Applet.TextIconApplet {
 
         this._streams = [];
         this._devices = [];
+        this._activeDeviceIds = { output: null, input: null };
+        this._visibleDeviceCounts = { output: 0, input: 0 };
+        this._hiddenDevices = new Set();
+        this._hiddenDevicesChangedId = 0;
+        // Hiding needs the schema key and a libcvc that exposes card names; without them every device stays visible.
+        this._hidingSupported = global.settings.settings_schema.has_key(HIDDEN_SOUND_DEVICES_KEY)
+            && typeof Cvc.MixerUIDevice.prototype.get_card_pa_name === "function";
+        if (this._hidingSupported) {
+            this._hiddenDevices = new Set(global.settings.get_strv(HIDDEN_SOUND_DEVICES_KEY));
+            this._hiddenDevicesChangedId = global.settings.connect(`changed::${HIDDEN_SOUND_DEVICES_KEY}`, () => {
+                this._onHiddenDevicesChanged();
+            });
+        }
         this._recordingAppsNum = 0;
 
         this._output = null;
@@ -1073,6 +1087,11 @@ class CinnamonSoundApplet extends Applet.TextIconApplet {
 
         for(let i in this._players)
             this._players[i].destroy();
+
+        if (this._hiddenDevicesChangedId) {
+            global.settings.disconnect(this._hiddenDevicesChangedId);
+            this._hiddenDevicesChangedId = 0;
+        }
 
         if (this._control)
             this._control.close();
@@ -1563,7 +1582,7 @@ class CinnamonSoundApplet extends Applet.TextIconApplet {
 
     _updateInputSectionVisibility() {
         let recording = this._recordingAppsNum > 0;
-        let canSwitchInput = this._selectInputDeviceItem.menu.numMenuItems > 1;
+        let canSwitchInput = this._visibleDeviceCounts.input > 1;
 
         // The input section is useful while an app records, or whenever there is
         // more than one input device to choose from.
@@ -1582,16 +1601,11 @@ class CinnamonSoundApplet extends Applet.TextIconApplet {
         bin.add_actor(label);
         item.addActor(bin, { expand: true, span: -1, align: St.Align.END });
 
-        let selectItem = this["_select" + type[0].toUpperCase() + type.slice(1) + "DeviceItem"];
-        selectItem.menu.addMenuItem(item);
-        //show the menu if we have more than two devices
-        if(selectItem.menu.numMenuItems > 1)
-            selectItem.actor.show();
+        this._getDeviceSelectItem(type).menu.addMenuItem(item);
 
-        this._devices.push({id: id, type: type, item: item});
+        this._devices.push({id: id, type: type, item: item, key: this._getDeviceKey(type, device)});
 
-        if (type === "input")
-            this._updateInputSectionVisibility();
+        this._updateDeviceVisibility(type);
     }
 
     _onDeviceRemoved(control, id, type) {
@@ -1601,26 +1615,78 @@ class CinnamonSoundApplet extends Applet.TextIconApplet {
                 if (device.item)
                     device.item.destroy();
 
-                //hide submenu if showing them is unnecessary
-                let selectItem = this["_select" + type[0].toUpperCase() + type.slice(1) + "DeviceItem"];
-                if (selectItem.menu.numMenuItems <= 1)
-                    selectItem.actor.hide();
-
                 this._devices.splice(i, 1);
 
-                if (type === "input")
-                    this._updateInputSectionVisibility();
+                this._updateDeviceVisibility(type);
                 break;
             }
         }
     }
 
     _onDeviceUpdate(control, id, type) {
-        this["_read" + type[0].toUpperCase() + type.slice(1)]();
+        this._activeDeviceIds[type] = id;
 
         for (let i = 0, l = this._devices.length; i < l; ++i) {
             if (this._devices[i].type === type)
                 this._devices[i].item.setShowDot(id === this._devices[i].id);
+        }
+
+        // Update visibility before reading the stream, so a missing default input still hides the input section.
+        this._updateDeviceVisibility(type);
+
+        this["_read" + type[0].toUpperCase() + type.slice(1)]();
+    }
+
+    _getDeviceSelectItem(type) {
+        return this["_select" + type[0].toUpperCase() + type.slice(1) + "DeviceItem"];
+    }
+
+    _getDeviceKey(type, device) {
+        if (!this._hidingSupported) {
+            return null;
+        }
+
+        let owner = device.get_card_pa_name();
+        if (!owner) {
+            let stream = this._control.lookup_stream_id(device.get_stream_id());
+            owner = stream ? stream.name : null;
+        }
+        if (!owner) {
+            return null;
+        }
+
+        return [type, owner, device.port_name || ""].map((part) => {
+            return part.replace(/\\/g, "\\\\").replace(/:/g, "\\:");
+        }).join(":");
+    }
+
+    _onHiddenDevicesChanged() {
+        this._hiddenDevices = new Set(global.settings.get_strv(HIDDEN_SOUND_DEVICES_KEY));
+        this._updateDeviceVisibility("output");
+        this._updateDeviceVisibility("input");
+    }
+
+    _updateDeviceVisibility(type) {
+        let activeId = this._activeDeviceIds[type];
+        let visibleCount = 0;
+
+        for (let device of this._devices) {
+            if (device.type !== type) {
+                continue;
+            }
+
+            let visible = device.id === activeId || device.key === null || !this._hiddenDevices.has(device.key);
+            device.item.actor.visible = visible;
+            if (visible) {
+                visibleCount++;
+            }
+        }
+
+        this._visibleDeviceCounts[type] = visibleCount;
+        this._getDeviceSelectItem(type).actor.visible = visibleCount > 1;
+
+        if (type === "input") {
+            this._updateInputSectionVisibility();
         }
     }
 
