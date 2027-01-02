@@ -3,6 +3,7 @@
 const Cinnamon = imports.gi.Cinnamon;
 const Clutter = imports.gi.Clutter;
 const GLib = imports.gi.GLib;
+const Gtk = imports.gi.Gtk;
 const Meta = imports.gi.Meta;
 const St = imports.gi.St;
 
@@ -16,6 +17,9 @@ const Main = imports.ui.main;
  * server emulates those for touchscreens, but nothing does in a Wayland session.
  * This makes the first finger that touches Cinnamon's own UI act as a pointer
  * with the primary button held down. Windows get their touch events natively.
+ *
+ * Dragging vertically over something that can be scrolled is the exception. It
+ * gives up the press and scrolls.
  */
 var TouchTranslator = class {
     constructor() {
@@ -24,6 +28,12 @@ var TouchTranslator = class {
         this._pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         this._touchId = 0; // the touch point currently acting as the pointer
         this._discardClick = false; // the touch was cancelled, its release is still to come
+
+        this._scrollAdjustment = null; // what this touch can scroll
+        this._scrolling = false; // whether it does
+        this._startX = 0;
+        this._startY = 0;
+        this._lastY = 0;
 
         global.stage.connect('captured-event', (actor, event) => this._onCapturedEvent(event));
     }
@@ -36,7 +46,7 @@ var TouchTranslator = class {
             if (!this._isTracked(event))
                 return Clutter.EVENT_PROPAGATE;
 
-            this._move(event);
+            this._onTouchUpdate(event);
             return Clutter.EVENT_STOP;
         case Clutter.EventType.TOUCH_END:
             if (!this._isTracked(event))
@@ -84,9 +94,64 @@ var TouchTranslator = class {
             return Clutter.EVENT_PROPAGATE;
 
         this._touchId = Cinnamon.get_event_touch_id(event);
+        this._scrollAdjustment = this._findScrollAdjustment(event.get_source());
+        this._scrolling = false;
+        [this._startX, this._startY] = event.get_coords();
         this._move(event);
         this._setButton(Clutter.ButtonState.PRESSED);
         return Clutter.EVENT_STOP;
+    }
+
+    _onTouchUpdate(event) {
+        if (!this._scrollAdjustment) {
+            this._move(event);
+            return;
+        }
+
+        const [x, y] = event.get_coords();
+
+        if (!this._scrolling) {
+            const dx = Math.abs(x - this._startX);
+            const dy = Math.abs(y - this._startY);
+
+            // Hold the motion back until the direction is clear, otherwise it
+            // could start a drag.
+            if (Math.max(dx, dy) <= Gtk.Settings.get_default().gtk_dnd_drag_threshold)
+                return;
+
+            if (dx >= dy) {
+                this._scrollAdjustment = null;
+                this._move(event);
+                return;
+            }
+
+            this._scrolling = true;
+            this._scrollAdjustment.remove_transition('value');
+            this._discardPress(event.get_device());
+        } else {
+            this._scrollAdjustment.value -= y - this._lastY;
+        }
+
+        this._lastY = y;
+    }
+
+    // The adjustment of the innermost view around @actor that has something to
+    // scroll vertically, or null.
+    _findScrollAdjustment(actor) {
+        for (; actor; actor = actor.get_parent()) {
+            // Is dragged like with a pointer.
+            if (actor instanceof St.ScrollBar)
+                return null;
+
+            if (!(actor instanceof St.ScrollView) || !actor.get_mouse_scrolling())
+                continue;
+
+            const adjustment = actor.get_vscroll_bar().get_adjustment();
+            if (adjustment.upper - adjustment.lower > adjustment.page_size)
+                return adjustment;
+        }
+
+        return null;
     }
 
     _isTracked(event) {
@@ -117,13 +182,29 @@ var TouchTranslator = class {
     }
 
     _release() {
-        this._touchId = 0;
-        this._setButton(Clutter.ButtonState.RELEASED);
+        // The button was already released when the scrolling started.
+        if (!this._scrolling)
+            this._setButton(Clutter.ButtonState.RELEASED);
+
+        this._endTouch();
     }
 
-    // The touch turned out to be unintentional, for example a palm. The button
-    // has to be released, but that must not count as a click.
+    // The touch turned out to be unintentional, for example a palm.
     _cancel(device) {
+        if (!this._scrolling)
+            this._discardPress(device);
+
+        this._endTouch();
+    }
+
+    _endTouch() {
+        this._touchId = 0;
+        this._scrollAdjustment = null;
+        this._scrolling = false;
+    }
+
+    // Releases the button without that counting as a click.
+    _discardPress(device) {
         DND.cancelPress();
 
         const grabActor = device.get_grabbed_actor();
@@ -133,6 +214,6 @@ var TouchTranslator = class {
         // What still has a grab, such as a slider, needs the release to end it
         // and gets it directly. Otherwise stop it on its way.
         this._discardClick = !device.get_grabbed_actor();
-        this._release();
+        this._setButton(Clutter.ButtonState.RELEASED);
     }
 };
